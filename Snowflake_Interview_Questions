@@ -1,3 +1,729 @@
+1)How to suspend/resume/start COMPUTE_WH?
+You can suspend it through the Snowflake UI or SQL.
+
+--query to create a warehouse & also you can create throguh UI
+CREATE WAREHOUSE MY_WAREHOUSE
+WITH
+    WAREHOUSE_SIZE = 'X-SMALL'
+    AUTO_SUSPEND = 60
+    AUTO_RESUME = TRUE
+    INITIALLY_SUSPENDED = TRUE
+    COMMENT = 'Created for testing';
+
+
+Using SQL:
+--to suspend a warehouse
+ALTER WAREHOUSE COMPUTE_WH SUSPEND;
+
+---To start it again:
+ALTER WAREHOUSE COMPUTE_WH RESUME;
+
+To check warehouse status:
+SHOW WAREHOUSES;
+
+2) What is AUTO SUSPEND?
+Snowflake also provides an AUTO SUSPEND feature.
+
+For example, if you configure:
+AUTO SUSPEND = 60 seconds
+AUTO RESUME = TRUE
+
+Then:
+You execute a query.
+Warehouse starts running.
+You finish executing queries.
+If no queries are submitted for 60 seconds, Snowflake automatically suspends the warehouse.
+When another query arrives, it automatically resumes.
+
+Example:
+ALTER WAREHOUSE COMPUTE_WH
+SET AUTO_SUSPEND = 60
+    AUTO_RESUME = TRUE;
+
+--Check warehouse details
+DESC WAREHOUSE MY_WAREHOUSE;
+
+---------------------------------------QQ:What are different types of warehouses , and what are they, define them and their usage??
+In Snowflake, a Virtual Warehouse is a compute resource used to execute SQL queries, load data, and perform data-processing operations.
+Think of it this way:
+Database = Stores your data.
+Schema = Organizes database objects.
+Warehouse = Provides computing power to process your data.
+
+Snowflake offers different warehouse types and configurations depending on the workload.
+A)Types of Snowflake warehouses
+The main warehouse types to understand are:
+
+Snowflake’s Virtual Warehouse: Know the Unknowns !! | by Somen Swain | Snowflake Builders Blog: Data Engineers, App Developers, AI, & Data Science | Medium
+1. Standard Warehouse
+General-purpose
+Default and most commonly used warehouse.
+Executes SQL queries, joins, aggregations and DML operations.
+Supports ETL, ELT, reporting and data loading.
+Usage example: Daily data pipelines, SQL transformations, business reports and dashboards.
+
+CREATE WAREHOUSE MY_STANDARD_WH
+WAREHOUSE_SIZE = 'SMALL'
+AUTO_SUSPEND = 60
+AUTO_RESUME = TRUE;
+
+2. Snowpark-Optimized Warehouse
+Memory-intensive workloads
+Designed for workloads requiring more memory per compute node.
+Useful for complex Snowpark Python workloads.
+Recommended for machine learning model training and large-memory operations.
+Usage example: ML training, large Python data processing, Snowpark UDFs and stored procedures.
+
+CREATE WAREHOUSE MY_SNOWPARK_WH
+WAREHOUSE_SIZE = 'MEDIUM'
+WAREHOUSE_TYPE = 'SNOWPARK-OPTIMIZED';
+ 
+3. Interactive Warehouse
+Low-latency queries
+Designed for very fast query responses and high concurrency.
+Optimized for sub-second query response times.
+Has a 5-second maximum query runtime.
+Supports a Fallback Warehouse for longer-running queries.
+Usage example: Real-time dashboards, data-powered APIs and applications serving many users simultaneously.
+
+CREATE OR REPLACE INTERACTIVE WAREHOUSE interactive_demo
+  WAREHOUSE_SIZE = 'XSMALL';
+ 
+4. Adaptive Warehouse
+Automated compute management
+Snowflake automatically manages compute resources.
+Automatically adapts resource allocation to query workloads.
+You don't manually configure traditional warehouse sizes or multi-cluster settings.
+Uses query-based billing.
+Usage example: Variable ETL workloads, mixed BI and analytics, and workloads where query sizes vary significantly.
+
+CREATE ADAPTIVE WAREHOUSE MY_ADAPTIVE_WH;
+
+2. Multi-cluster warehouse (not a separate warehouse type)
+A Multi-cluster Warehouse is a scaling configuration of a standard warehouse.
+It allows Snowflake to add or remove compute clusters depending on query concurrency.
+Example:
+Suppose 100 users are running queries simultaneously.
+One cluster may not handle all queries efficiently.
+Snowflake can start additional clusters.
+When workload decreases, Snowflake can reduce the number of active clusters.
+Usage: High-concurrency environments, large BI teams and reporting applications.
+
+CREATE WAREHOUSE MULTI_CLUSTER_WH
+WITH
+    WAREHOUSE_SIZE = 'SMALL'
+    MIN_CLUSTER_COUNT = 1
+    MAX_CLUSTER_COUNT = 3
+    SCALING_POLICY = 'STANDARD'
+    AUTO_SUSPEND = 60
+    AUTO_RESUME = TRUE;
+	
+	Two modes of Multi-cluster WarehousES.Snowflake supports two modes:
+	A. Auto-scale mode  :CREATE WAREHOUSE AUTO_SCALE_WH WITH
+    WAREHOUSE_SIZE = 'SMALL'
+    MIN_CLUSTER_COUNT = 1
+    MAX_CLUSTER_COUNT = 3
+    SCALING_POLICY = 'STANDARD';
+	
+	Starts with at least 1 cluster.
+	Adds clusters when workload and query queuing increase.
+	Removes extra clusters when workload decreases.
+	Helps control costs.
+	best for fluctuating workloads.
+	
+	B. Maximized mode
+	CREATE WAREHOUSE MAXIMIZED_WH WITH
+    WAREHOUSE_SIZE = 'SMALL'
+    MIN_CLUSTER_COUNT = 3
+    MAX_CLUSTER_COUNT = 3;
+	
+	All 3 clusters run together when the warehouse starts.
+    All clusters remain available while the warehouse is running.
+    Does not dynamically add or remove individual clusters based on workload.
+	Best for consistently high concurrency.
+
+
+
+
+------------------------------------------------------what is fallback warehouse??
+An Interactive Warehouse is designed for fast, short-running queries (up to 5 seconds).
+If a query exceeds the 5-second execution limit:
+Snowflake times out the query on the Interactive Warehouse.
+Snowflake automatically retries it on the configured Fallback Warehouse.
+The query can complete on the fallback warehouse without requiring the application to submit it again.
+
+How it works
+
+User submits query
+Using Interactive Warehouse
+
+        ||
+		
+Interactive Warehouse
+Completes within 5 seconds -Query finishes normally
+
+        ||
+		
+Fallback Warehouse
+Automatic retry-Query is executed again here
+
+SQL commands
+1. Configure fallback warehouse 
+ALTER WAREHOUSE INTERACTIVE_WH
+SET FALLBACK_WAREHOUSE = BACKUP_WH;
+
+2. Check fallback warehouse
+SHOW PARAMETERS LIKE 'FALLBACK_WAREHOUSE'
+FOR WAREHOUSE INTERACTIVE_WH;
+
+3. Remove fallback warehouse
+ALTER WAREHOUSE INTERACTIVE_WH
+UNSET FALLBACK_WAREHOUSE;
+
+The fallback must be a standard warehouse.
+It should generally be the same size or larger than the Interactive Warehouse.
+It must be running or configured with auto-resume.
+The querying role needs USAGE on both warehouses.
+Normal warehouse credit consumption applies when the fallback warehouse runs the query.
+
+One important thing to remember: Fallback Warehouse is not a backup for a suspended or failed warehouse. 
+Its primary purpose is to handle queries that exceed the Interactive Warehouse's execution timeout.
+
+----QQ.How does warehouse sizing affect Snowflake credits?
+----QQ.What is the difference between Auto-suspend and Auto-resume?
+----QQ.Can we resize a warehouse while queries are running?
+----QQ.what are all the daatwarehouses that consists of shared nothing, shared disk and conisting both(hybrid) architectures??
+----QQ.If we are hosting /setting up snowflake in the cloud then,what is the difference that it make from their own cloud like bigquery, redshift, synapse??
+----QQ.Regarding scalable DWHing solutions,they might be having terabytes of data,how these DWH solutions are actually helping us to perform the analytical queries at the 
+       much faster phase??
+----QQ. Does BQ, Redshift, Synapse Analytics does  parallel and distributed processing??
+----QQ. Does Snowflake maintians cache layer to fasten up the queries??
+----QQ. What is the cluster control software used for shared disk architecture , if so, what is that software in snowflake being used??
+----QQ. Does datawarehouse supports ACID properties??
+----QQ. Do we have job , task in snowflake similar to spark??
+----QQ. Do we have internal tables in snowflake , if so where the internal tables data is getting stored??
+----QQ. Load and copy commands in snowflake??
+----QQ. WHat are micro-partitions in Snowlfake and how it is different from partitioninh ang clustering??
+----QQ. What is clustering key and how it is defined in create table statement?
+----QQ. Sql syntax to create internal table??
+----QQ.WHat is the default size of micro partition in SF table
+---QQ.How query execution happened in snowflake??
+-----QQ. How snowflake maintians metedata and what is the mechanism??
+------QQ. How to check query plan in snowflake which is like Explain or Explain analyze???
+-----QQ. Does datawarehouse have indexing?
+	
+3)what is snowpark ??
+4)How many ways of loading data into snowflake , list them?
+5)How to cretae a database??
+6)datatypes in snowflake??? and categories??
+7)Table loading methods in snowflake 
+  Append (default)
+ Data will be appended to the existing table with COPY INTO
+ Replace
+ All existing table rows will be removed with TRUNCATE and files will be loaded with COPY INTO
+8)What should happen if an error is encountered while loading a file?
+  Do not load any data (default)
+  ON_ERROR = ABORT_STATEMENT
+  Only load valid data from the file
+  ON_ERROR = CONTINUE
+  
+9)If you want to load data into a Snowflake table, the virtual warehouse (COMPUTE_WH) generally needs to be in a running state.
+Snowflake supports two common data-loading approaches:
+
+COPY INTO: Uses a virtual warehouse for loading staged files.
+Snowflake UI Load Data: Also uses warehouse compute for the standard bulk-loading workflow.
+ 
+10)what if we drop snoeflake tbale using sql drop statement? will only table dropped or also data also dropped??
+When you execute a DROP TABLE statement in Snowflake, both the table structure and the data stored inside that table are dropped.
+
+However, there is an important concept called Time Travel in Snowflake that allows you to recover dropped tables.
+
+What happens when you DROP a table?
+This removes:
+Table definition (columns, data types, constraints).
+All records stored in the table.
+The table from the current database schema.
+
+Important: The data is not immediately permanently deleted if it is still within the Snowflake Time Travel retention period.
+
+11) Can we recover a dropped table?
+Yes! Snowflake supports Time Travel.
+
+For example: DROP TABLE EMPLOYEES;
+You can recover it using: UNDROP TABLE EMPLOYEES;
+ The table and its data are restored.
+ 
+DROP vs TRUNCATE vs DELETE
+This is an important interview question.
+
+Operation  Table structure     Table data      Can recover using Time Travel?
+
+DROP       Removed             Removed         Yes, within retention period
+TRUNCATE   Retained            All rows removed Yes, within retention period
+DELETE     Retained            Selected rows removed  Yes, within retention period
+
+12)What is Snowflake Time Travel?
+Snowflake Time Travel allows you to access historical data and recover accidentally modified or dropped objects.
+
+For standard Snowflake tables:
+Permanent tables generally have a default retention of 1 day.
+Depending on the edition and configuration, retention can be extended up to 90 days.
+Transient and temporary tables have different retention limitations.
+
+For example, you can recover a dropped table using: UNDROP TABLE EMPLOYEES;
+
+You can also inspect historical data using: 
+SELECT *FROM EMPLOYEES AT (OFFSET => -60*5);
+
+13)PUT and COPY INTO?
+
+14)This role cannot load data into CUSTOMER_DIMS. Learn more about required privileges and contact your account administrator. 
+this ois the rror whioe loading data inyo snoeflaee tbale
+
+How to fix the issue
+If you have access to the ACCOUNTADMIN role, switch to it:
+USE ROLE ACCOUNTADMIN;
+
+SELECT CURRENT_ROLE();
+
+SELECT CURRENT_WAREHOUSE();
+
+SELECT CURRENT_DATABASE(), CURRENT_SCHEMA();
+
+
+GRANT USAGE ON DATABASE GDS_DEV
+TO ROLE SYSADMIN;
+
+GRANT USAGE ON SCHEMA GDS_DEV.DIMS
+TO ROLE SYSADMIN;
+
+GRANT INSERT ON TABLE GDS_DEV.DIMS.CUSTOMER_DIMS
+TO ROLE SYSADMIN;
+
+If you are loading using a warehouse, also grant:
+GRANT USAGE ON WAREHOUSE COMPUTE_WH
+TO ROLE SYSADMIN;
+
+Now switch back:USE ROLE SYSADMIN;
+
+15) Explain this while loading dataa into table using UI?
+COPY INTO "GDS_DEV"."DIMS"."CUSTOMER_DIMS"
+FROM (
+    SELECT null, null, null, null, null, null, null, null, null, null, null, null, null, null, null
+    FROM '@"GDS_DEV"."DIMS"."__snowflake_temp_import_files__"'
+)
+FILES = ('2026-12-19T02:38:32.625Z/customer_10k_good_data.csv')
+FILE_FORMAT = (
+    TYPE=CSV,
+    SKIP_HEADER=-1,
+    FIELD_DELIMITER=',',
+    TRIM_SPACE=TRUE,
+    FIELD_OPTIONALLY_ENCLOSED_BY='"',
+    REPLACE_INVALID_CHARACTERS=TRUE,
+    DATE_FORMAT=AUTO,
+    TIME_FORMAT=AUTO,
+    TIMESTAMP_FORMAT=AUTO
+)
+ON_ERROR=ABORT_STATEMENT;
+-- For more details, see: https://docs.snowflake.com/en/sql-reference/sql/copy-into-table
+
+COPY INTO "GDS_DEV"."DIMS"."CUSTOMER_DIMS"
+FROM (
+    SELECT $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15
+    FROM '@"GDS_DEV"."DIMS"."__snowflake_temp_import_files__"'
+)
+FILES = ('2026-12-19T02:38:32.625Z/customer_10k_good_data.csv')
+FILE_FORMAT = (
+    TYPE=CSV,
+    SKIP_HEADER=1,
+    FIELD_DELIMITER=',',
+    TRIM_SPACE=TRUE,
+    FIELD_OPTIONALLY_ENCLOSED_BY='"',
+    REPLACE_INVALID_CHARACTERS=TRUE,
+    DATE_FORMAT=AUTO,
+    TIME_FORMAT=AUTO,
+    TIMESTAMP_FORMAT=AUTO
+)
+ON_ERROR=CONTINUE;
+-- For more details, see: https://docs.snowflake.com/en/sql-reference/sql/copy-into-table
+
+16)what are the types of tables in snowflake
+17)what are AI agents used in snowflake which is genie used in databricks??
+18)what is stage and what are types explain detail?
+19)why is concept of stage is needed ??what is its significance??
+20)what is snowpipe and explain it in detail??what is its use , significance etc
+21)what are diffrent types of roles and user persmissions ? and as a developer what are the roles and permssions we require in snowflake??
+22)what are the types of schemas in snowflake database and define them and differentiate them??
+23)How many schemas can we create for a snowflake database??
+24)what is the hierarchy in the snowflake catalog??
+25)what are the default no of columns in a snowflake table?? and upto how many we can create??
+26)what are tasks and types of tasks and usecases?? How mnay ways and different typoes to cretae tasks and dependency management between tasks??
+27)what is the medallion architeture and desribe in detail??
+28)Event driven snowpipe date failure scenario?? mention steps??
+29)List down aggregate function sin snowflake like eg: count_if And also list others and their usage also??
+30)different states of tasks like scheduled,Executing, succeeded, failed , failed and suspended??
+31)what is Fail safe, clustering,Time travle, Zero copy cloning??
+32)What does Snowflake use to store metadata? - System Tables,Information Schema,MetaStore,Catalog??
+33)Which Snowflake feature allows sharing data without copying?- External Tables,Zero-Copy Cloning,Secure Data Sharing,Materialized Views??
+34).What is the default file format in Snowflake for unloading data? - csv,json, orc, parquet??
+35)Which Snowflake feature allows cloning of databases instantly? - Fail-safe,Data Replication,Zero-Copy Cloning,Time Travel
+36)What is the smallest compute resource in Snowflake? and what are the hierarchy of compute resources?
+37)Which Snowflake feature separates storage and compute?
+38)Which Snowflake stage is used to store files internally? - internal stage and types pf stages ??
+39)Which role is the default for new Snowflake users? -PUBLIC and what are different snowflake roles??
+40)Which Snowflake feature provides 7 days of protection against data loss? - fail safe
+41)Which Snowflake object contains schemas? - Database
+42)Which Snowflake view stores query history? - QUERY_HISTORY and what are different types of query history??
+43)Which file formats does Snowflake support for loading data? - CSV, JSON, Avro, ORC, Parquet, XML
+44)Which Snowflake role has the highest level of privileges? - Accountadmin and who will be having that??
+45)Which Snowflake function retrieves the current user? - CURRENT_USER and what  are the different types of users lets say SESSION_USER(),SYSTEM_USER(),USER_NAME()
+46)Which Snowflake object defines compute resources? - Warehouse
+47)configuration b/w snowflake and gcp/aws/azure??
+48)List down all the different views and define them and de-ifferentiate them in snowflake??
+49)list down all the different types of joins in snowflake, how can we know which join tkaes much time in all the joins in snowflake ??
+50)virtual warehouses sizes and what will happen if we run small query in large warehouse ??
+51)what are different optimization techniques in snowflake??
+52)How snowflake is different from other cloud datawarehuses??
+53)what happen when you fire a query in snowflake and what happenens internally from trigerring query till getting the data??
+54)what is the difference betweeen gcs bucket naming convention and folder naming convention??
+55)what are the issues you have faced in your peojects??
+56)what is the difference between sql worksheet, notbook, projetcs in snowflake??
+57)How can you do data sharing ??
+58)Row accesss and column based and data masking??
+59)Role based access control?
+60)do snowflake has its own storage and what is the default path ??
+61)wheere can you check your tabls, views, tasks, stages, file formats in snowflake??
+62)what about autoscaling and machine/cluster types in snowflake?? how to set up autoscaling??
+63)what is cloning? types of cloning in snowflake ?? what is usage??
+64)How to check who suspended, resumed/started the warehouse?
+65)what is query hisoty and query_text??
+
+66)what is the difference between LIKE and ILIKE in snowflake sql??
+In Snowflake SQL, LIKE and ILIKE are both used for pattern matching, but the main difference is case sensitivity.
+Difference between LIKE and ILIKE
+Operator      Case-sensitive?        Example                                     Example 
+LIKE          Yes                    Matches exact letter case                   SUSPEND,SUSPEND WAREHOUSE
+ILIKE         No                     Matches regardless of letter case           SUSPEND,suspend,Suspend,SuSpEnD
+
+Supported in redshift, postgresql
+
+remaining wh's and databses use - If a database doesn't support ILIKE, use LOWER() or UPPER().
+
+
+
+1. Check warehouse creation and modification history
+SELECT
+    QUERY_ID,
+    USER_NAME,
+    ROLE_NAME,
+    QUERY_TYPE,
+    QUERY_TEXT,
+    START_TIME,
+    EXECUTION_STATUS
+FROM SNOWFLAKE.ACCOUNT_USAGE.QUERY_HISTORY
+WHERE QUERY_TEXT ILIKE '%WAREHOUSE%'
+  AND (
+       QUERY_TEXT ILIKE '%CREATE WAREHOUSE%'
+       OR QUERY_TEXT ILIKE '%ALTER WAREHOUSE%'
+       OR QUERY_TEXT ILIKE '%SUSPEND%'
+       OR QUERY_TEXT ILIKE '%RESUME%'
+  )
+ORDER BY START_TIME DESC;
+
+67)Stored procedure in snowflake and usecases ??
+68)what are streams and how do they useful ??
+69)streamlit in snowflake and how to integrate it??usage??
+70)what is task and different types of tasks i snowflake??
+71)what are incrementally updated stateful tables and what are stateless tables??
+72)Look into chron expression for tasks, streams??
+73)How to automate stream/ task to get to resume state??
+74)what are dynamic tables ??
+75)what are multiple parameters or options that we can pass while creating dynamic tables like - TARGET_LAG = DOWNSTREAM
+
+
+
+
+---------------------------------------------------------------------------------------------------------
+--to do storage(raw data gcs bucket path) integration in snowflake
+create or replace storage integration gcs_bucket_read_integration
+type = external_stage
+storage_provider = gcs
+enabled = true
+storage_allowed_locations = ('gcs://snowpipe-project-raw-data/');
+
+--to get service accoun that which you should whitelist on the google cloud account side
+--so that snowpipe is able to read the data from that location
+describe integration gcs_bucket_read_integration;
+
+--create stage
+create or replace stage snowpipe_stage
+url = 'gcs://snowpipe-project-raw-data/'
+storage_integration = gcs_bucket_read_integration;
+
+-- to List all stages in the current schema
+show stages;
+
+-- List stages in a particular database
+SHOW STAGES IN DATABASE gds_dev;
+
+-- List stages in a particular schema
+SHOW STAGES IN SCHEMA gds_dev.public;
+
+-- List a particular stage by name
+SHOW STAGES LIKE 'snowpipe_stage';
+
+--Get details of a particular stage
+DESC STAGE gds_dev.public.snowpipe_stage;
+
+--Query stage information using SQL
+SELECT *
+FROM INFORMATION_SCHEMA.STAGES
+WHERE STAGE_NAME = 'snowpipe_stage';
+
+--List files in a named stage
+LIST @MY_STAGE;
+
+--List files in a specific schema's stage
+LIST @gds_dev.public.snowpipe_stage;
+
+--List files in a particular folder within a stage
+LIST @snowpipe_stage/folder_name/;
+
+--List files matching a pattern
+LIST @snowpipe_stage PATTERN = '.*[.]csv';
+
+--List files in a table stage
+LIST @%orders_data_lz;
+
+use gds_dev;
+
+use role accountadmin;
+
+create or replace table orders_data_lz(
+order_id int,
+product varchar(20),
+quantity int,
+order_status varchar(30),
+order_date date
+);
+
+describe table orders_data_lz;
+
+show tables;
+
+select * from orders_data_lz;
+
+SELECT
+    FILE_NAME,
+    STATUS,
+    ROW_COUNT,
+    ROW_PARSED,
+    ERROR_COUNT,
+    TABLE_CATALOG_NAME,
+    TABLE_SCHEMA_NAME,
+    TABLE_NAME,
+    PIPE_NAME,
+    LAST_LOAD_TIME
+FROM TABLE(INFORMATION_SCHEMA.COPY_HISTORY(
+        TABLE_NAME => 'PUBLIC.orders_data_lz',
+        START_TIME => DATEADD(HOUR, -1, CURRENT_TIMESTAMP())
+    )
+)
+ORDER BY LAST_LOAD_TIME DESC;
+
+DESC FILE FORMAT GDS_DEV.PUBLIC.CSV;
+
+SELECT GET_DDL(
+    'PIPE',
+    'GDS_DEV.PUBLIC.GCS_TO_SNOWFLAKE_PIPE'
+);
+
+ALTER FILE FORMAT GDS_DEV.PUBLIC.ORDERS_CSV_FORMAT
+SET DATE_FORMAT = 'DD-MM-YYYY';
+
+SHOW FILE FORMATS IN SCHEMA GDS_DEV.PUBLIC;
+
+SELECT
+    FILE_NAME,
+    STATUS,
+    FIRST_ERROR_MESSAGE,
+    FIRST_ERROR_LINE_NUMBER,
+    FIRST_ERROR_CHARACTER_POS,
+    FIRST_ERROR_COLUMN_NAME,
+    ERROR_COUNT
+FROM TABLE(
+    INFORMATION_SCHEMA.COPY_HISTORY(
+        TABLE_NAME => 'ORDERS_DATA_LZ',
+        START_TIME => DATEADD(HOUR, -1, CURRENT_TIMESTAMP())
+    )
+)
+ORDER BY LAST_LOAD_TIME DESC;
+
+ALTER PIPE GDS_DEV.PUBLIC.GCS_TO_SNOWFLAKE_PIPE REFRESH;
+
+select count(*) as total_cnt from orders_data_lz;
+
+--to do storage(raw data gcs bucket path) integration in snowflake
+create or replace storage integration gcs_bucket_read_integration
+type = external_stage
+storage_provider = gcs
+enabled = true
+storage_allowed_locations = ('gcs://snowpipe-project-raw-data/');
+
+--to get service accoun that which you should whitelist on the google cloud account side
+--so that snowpipe is able to read the data from that location
+describe integration gcs_bucket_read_integration;
+
+--create stage
+create or replace stage snowpipe_stage
+url = 'gcs://snowpipe-project-raw-data/'
+storage_integration = gcs_bucket_read_integration;
+
+-- to List all stages in the current schema
+show stages;
+
+-- List stages in a particular database
+SHOW STAGES IN DATABASE gds_dev;
+
+-- List stages in a particular schema
+SHOW STAGES IN SCHEMA gds_dev.public;
+
+-- List a particular stage by name
+SHOW STAGES LIKE 'snowpipe_stage';
+
+--Get details of a particular stage
+DESC STAGE gds_dev.public.snowpipe_stage;
+
+--Query stage information using SQL
+SELECT *
+FROM INFORMATION_SCHEMA.STAGES
+WHERE STAGE_NAME = 'snowpipe_stage';
+
+--List files in a named stage
+LIST @snowpipe_stage;
+
+--List files in a specific schema's stage
+LIST @gds_dev.public.snowpipe_stage;
+
+--List files in a particular folder within a stage
+LIST @snowpipe_stage/folder_name/;
+
+--List files matching a pattern
+LIST @snowpipe_stage PATTERN = '.*[.]csv';
+
+--List files in a table stage
+LIST @%orders_data_lz;
+
+
+--notification integration
+create or replace NOTIFICATION INTEGRATION notification_from_pubsub_integration
+type = queue 
+notification_provider = gcp_pubsub
+enabled = true 
+GCP_PUBSUB_SUBSCRIPTION_NAME ='projects/gurus-project-518112/subscriptions/gcs-to-pubsub-notification-sub';
+
+--to describe notification integration
+DESC NOTIFICATION INTEGRATION
+notification_from_pubsub_integration;
+
+--to list the notification integration
+SHOW NOTIFICATION INTEGRATIONS;
+
+--creating the snowpipe
+create or replace pipe gcs_to_snowflake_pipe
+auto_ingest = true
+integration = notification_from_pubsub_integration
+as 
+copy into orders_data_lz 
+from @snowpipe_stage
+file_format = (type = 'CSV')
+DATE_FORMAT = 'DD-MM-YYYY';
+
+CREATE OR REPLACE PIPE GCS_TO_SNOWFLAKE_PIPE
+AUTO_INGEST = TRUE
+INTEGRATION = 'NOTIFICATION_FROM_PUBSUB_INTEGRATION'
+AS
+COPY INTO ORDERS_DATA_LZ
+FROM (
+    SELECT
+        $1,
+        $2,
+        $3,
+        $4,
+        TO_DATE($5, 'DD-MM-YYYY')
+    FROM @SNOWPIPE_STAGE
+)
+FILE_FORMAT = (TYPE = 'CSV');
+
+--show pipes
+show pipes;
+
+--to check the status of the particular running pipe
+select system$pipe_status('gds_dev.public.gcs_to_snowflake_pipe');
+
+--to check the copy status 
+select * from table(
+information_schema.copy_history(
+table_name => 'orders_data_lz',
+start_time => dateadd(hour, -1, current_timestamp())));
+
+
+1. Check recent task execution history
+SELECT
+    NAME,
+    DATABASE_NAME,
+    SCHEMA_NAME,
+    STATE,
+    SCHEDULED_TIME,
+    QUERY_START_TIME,
+    COMPLETED_TIME,
+    ERROR_CODE,
+    ERROR_MESSAGE
+FROM TABLE(
+    INFORMATION_SCHEMA.TASK_HISTORY(
+        SCHEDULED_TIME_RANGE_START =>
+            DATEADD(HOUR, -24, CURRENT_TIMESTAMP())
+    )
+)
+ORDER BY SCHEDULED_TIME DESC;
+
+2. Check a specific task
+SELECT *
+FROM TABLE(
+    INFORMATION_SCHEMA.TASK_HISTORY(
+        TASK_NAME => 'YOUR_TASK_NAME',
+        SCHEDULED_TIME_RANGE_START =>
+            DATEADD(DAY, -1, CURRENT_TIMESTAMP())
+    )
+)
+ORDER BY SCHEDULED_TIME DESC;
+
+3. Check whether the task is suspended or started
+show tasks;
+
+4. Resume a suspended task
+ALTER TASK YOUR_TASK_NAME RESUME; (or) ALTER TASK DATABASE_NAME.SCHEMA_NAME.TASK_NAME RESUME;
+
+To disable (suspend) it again:
+ALTER TASK YOUR_TASK_NAME SUSPEND;
+
+To verify the task status:
+SHOW TASKS LIKE 'YOUR_TASK_NAME';
+
+
+ show tasks;
+alter task gds_dev.public.aggregated_transaction_task RESUME;
+alter task gds_dev.public.filter_transaction_task RESUME;
+
+
+alter task gds_dev.public.filter_transaction_task suspend;
+        
+SELECT * FROM aggregated_transactions;
+
+--to check history of task
+SELECT * FROM table(information_schema.task_history (task_name => 'filter_transaction_task')) order by scheduled_time
+
+
 63)Difference between query wh(EG: Compute_WH) and Notebook WH?
 64)snowpark operations --
    importing sessions
