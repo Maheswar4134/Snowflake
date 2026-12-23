@@ -710,6 +710,8 @@ CREATE HYBRID TABLE CUSTOMER (
     EMAIL VARCHAR
 );
 
+d)Dynamic tables
+
 Interview distinction: Snowflake is primarily an analytical data warehouse,
 but hybrid tables provide additional capabilities for transactional workloads.
 --------------------------------------------------------------------------------------------------------------------------------
@@ -880,8 +882,87 @@ files into Snowflake-managed table storage.
 
 One important additional concept: If you want to query external files but also get better performance and 
 Snowflake-managed storage, you can consider Snowflake's Iceberg tables, depending on your architecture requirements.
+
+----------------------------------------------------
+QQ.what is snowsight??
+Snowsight is Snowflake's web-based interface used to write SQL queries, manage database objects, monitor warehouses, view query history and analyze query performance.
+
+What can we do using Snowsight?
+Feature                                                           Purpose
+Worksheets                                                     Write and execute SQL queries
+Databases                                                      View databases, schemas and tables
+Query History                                                  View previously executed queries
+Query Profile                                                  Understand query execution and performance
+Dashboards                                                     Create visualizations and reports
+Warehouses                                                     Create, configure and monitor virtual warehouses
+Data Loading                                                    Load and manage data
+
+Other ways to connect to Snowflake
+You don't have to use Snowsight. You can also connect using:
+Python (Snowflake Connector)
+SQL clients
+JDBC / ODBC
+ETL tools such as Informatica and Matillion
+BI tools such as Power BI and Tableau
 ------------------------------------------------------------------------------------------------------------------------------
 ---QQ.How query execution happened in snowflake??
+"""Part - 1 Cloud Services Layer""
+Step 1: Query submission
+You submit the SQL query through Snowsight or another client.
+Snowflake receives the query through its Cloud Services Layer.
+
+Step 2: Parsing
+Snowflake checks:
+Is the SQL syntax correct?
+Do the referenced tables exist?
+Are the column names valid?
+Does the user have permission to access the table?
+If there is a syntax or permission error, the query fails.
+
+Step 3: Query optimization
+Snowflake's optimizer determines the most efficient way to execute the query.
+For example:
+Which micro-partitions need to be scanned?
+Can partition pruning reduce data scanning?
+What is the best execution plan?
+How should joins and aggregations be performed?
+Snowflake uses table metadata and statistics to avoid unnecessary data scanning.
+
+""""part 2 - Compute Layer""""""""
+
+Step 4: Query execution by Virtual Warehouse
+The optimized execution plan is sent to the Virtual Warehouse.
+The warehouse provides compute resources to execute the query.
+It performs operations such as:
+Reading data
+Filtering salary greater than 50,000
+Grouping records by department
+Calculating SUM(SALARY)
+Sorting the results
+The work can be distributed across multiple compute resources for parallel processing.
+
+"""""""""part 3 -  Storage Layer""""""""
+
+Step 5: Data retrieval from Storage Layer
+The Virtual Warehouse requests the required data from Snowflake's storage layer.
+Snowflake uses micro-partition metadata to identify which partitions contain relevant data.
+For example, if the table contains 100 micro-partitions but only 15 contain relevant records, Snowflake can skip the remaining partitions through Partition Pruning.
+This reduces unnecessary data scanning.
+
+Step 6: Result generation
+After processing:
+The warehouse produces the final result set.
+The result is sent back through the Cloud Services Layer.
+Snowflake returns the output to your client.
+
+Step 7: Result caching
+Snowflake can cache query results.
+
+If you execute the same eligible query again and the underlying data and relevant conditions haven't changed, Snowflake may return the cached result 
+without executing the query again.
+There are two important types of caching:
+Result cache: Stores the result of a previously executed query.
+Warehouse cache: Stores data accessed by a running virtual warehouse, helping subsequent queries avoid reading it again from remote storage.
 
 ----------------------------------------------------------------------------------------------------------------------------------
 ----QQQ.  Snowflake Iceberg Tables.
@@ -932,6 +1013,50 @@ External table: When you want to query files already present in external cloud s
 Iceberg table: When you want an open table format that supports interoperability between Snowflake and other data 
 processing engines.
 ------------------------------------------------------------------------------------------------------------------
+1. Suspend all tasks in a particular schema
+BEGIN
+    FOR rec IN (
+        SHOW TASKS IN SCHEMA MY_DATABASE.MY_SCHEMA
+    )
+    DO
+        EXECUTE IMMEDIATE
+            'ALTER TASK "' || rec."database_name" ||
+            '"."' || rec."schema_name" ||
+            '"."' || rec."name" || '" SUSPEND';
+    END FOR;
+END;
+
+2. Suspend all tasks across the account
+DECLARE
+    task_rows RESULTSET;
+BEGIN
+    EXECUTE IMMEDIATE 'SHOW TASKS IN ACCOUNT';
+
+    task_rows := (
+        SELECT
+            "database_name" AS DB_NAME,
+            "schema_name" AS SCHEMA_NAME,
+            "name" AS TASK_NAME
+        FROM TABLE(RESULT_SCAN(LAST_QUERY_ID()))
+    );
+
+    FOR rec IN task_rows DO
+
+        EXECUTE IMMEDIATE
+            'ALTER TASK "' || REPLACE(rec.DB_NAME, '"', '""') ||
+            '"."' || REPLACE(rec.SCHEMA_NAME, '"', '""') ||
+            '"."' || REPLACE(rec.TASK_NAME, '"', '""') ||
+            '" SUSPEND';
+
+    END FOR;
+
+    RETURN 'Task suspension process completed';
+
+END;
+
+3. Verify whether tasks are suspended
+SHOW TASKS IN ACCOUNT;
+---------------------------------------------------------
 ---QQ.The difference between Snowflake-managed Iceberg tables and externally managed Iceberg tables is mainly about who manages the table's data, metadata, 
 catalog and lifecycle.
 "Snowflake-managed Iceberg tables use Snowflake as the Iceberg catalog. Snowflake manages the table metadata, 
