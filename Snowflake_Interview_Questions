@@ -188,12 +188,160 @@ Normal warehouse credit consumption applies when the fallback warehouse runs the
 
 One important thing to remember: Fallback Warehouse is not a backup for a suspended or failed warehouse. 
 Its primary purpose is to handle queries that exceed the Interactive Warehouse's execution timeout.
-
+---------------------------------------------------------------------------------------------------------
 ----QQ.How does warehouse sizing affect Snowflake credits?
 ----QQ.What is the difference between Auto-suspend and Auto-resume?
 ----QQ.Can we resize a warehouse while queries are running?
 ----QQ.what are all the daatwarehouses that consists of shared nothing, shared disk and conisting both(hybrid) architectures??
-----QQ.If we are hosting /setting up snowflake in the cloud then,what is the difference that it make from their own cloud like bigquery, redshift, synapse??
+---------------------------------------------------------------------------------------------------------
+QQ.If we are hosting /setting up snowflake in the cloud then,what is the difference that it make from their own cloud like bigquery, redshift, synapse??
+       1. Architecture: Separation of Storage and Compute
+	      Snowflake uses three architectural layers:
+a)Database Storage: Stores data in compressed, columnar form.
+b)Compute: Virtual warehouses execute SQL queries independently.
+c)Cloud Services: Handles authentication, metadata, query optimization, transaction management, and other services.
+
+Example
+Suppose your organization has three teams:
+Data Engineering: Running ETL pipelines
+Data Analytics: Executing complex SQL queries
+Business Intelligence: Running Power BI dashboards
+
+In Snowflake, you can create three separate virtual warehouses:
+CREATE WAREHOUSE ETL_WH
+WAREHOUSE_SIZE = 'LARGE'
+AUTO_SUSPEND = 60
+AUTO_RESUME = TRUE;
+
+CREATE WAREHOUSE ANALYTICS_WH
+WAREHOUSE_SIZE = 'MEDIUM'
+AUTO_SUSPEND = 60
+AUTO_RESUME = TRUE;
+
+CREATE WAREHOUSE BI_WH
+WAREHOUSE_SIZE = 'SMALL'
+AUTO_SUSPEND = 60
+AUTO_RESUME = TRUE;
+All three warehouses can access the same underlying data without maintaining three physical copies.
+
+Advantages:
+ETL processing does not directly consume BI warehouse compute resources.
+Each workload can scale independently.
+You can suspend unused compute resources.
+Different teams can have separate compute budgets.
+
+Compared with competitors:
+
+BigQuery: Also separates storage and compute, with workload isolation through reservations and assignments.
+Redshift: Supports workload management, concurrency scaling, and serverless capacity.
+Synapse: Offers dedicated and serverless SQL pools with different resource-management models.
+Snowflake advantage: Straightforward, warehouse-level compute isolation and independent sizing.
+
+2. Multi-Cloud Support
+Snowflake allows organizations to deploy accounts on different cloud providers.
+
+Example:Consider a multinational organization:
+US operations use AWS.
+European operations use Azure.
+Another business unit uses Google Cloud.
+
+The organization can use Snowflake across these environments while retaining a broadly consistent SQL platform and administration model.
+Advantages:
+Reduces dependence on a single cloud provider.
+Supports multi-cloud organizational strategies.
+Enables cross-region and cross-cloud collaboration.
+
+3. Zero-Copy Cloning
+This is one of Snowflake's most useful features for data engineering.
+Suppose you have a production database containing 5 TB of data.
+You want to create a development environment without physically copying all 5 TB.
+
+In Snowflake:
+CREATE DATABASE DEV_DB
+CLONE PROD_DB;             Snowflake creates a logical clone using existing underlying storage.
+
+Advantages
+Cloning can complete quickly.
+Initially, existing data storage is shared.
+No immediate full duplication of the underlying data.
+Developers can test changes independently.
+Additional storage is generally incurred as data changes and older data is retained.
+
+Real-Time Project Example
+Your production table contains 100 million customer records.
+You need to test a new PySpark or SQL transformation.
+Instead of copying the entire production dataset, you can clone the database and test against the cloned environment.
+
+4. Time Travel and Fail-safe
+Snowflake provides Time Travel functionality to access historical data within a configured retention period.
+
+Example
+Suppose someone accidentally executes: DELETE FROM EMPLOYEE;
+
+You can potentially recover the data using Time Travel.For example:
+CREATE TABLE EMPLOYEE_RECOVERED
+CLONE EMPLOYEE
+AT (OFFSET => -3600);
+
+Advantages
+Recover from accidental updates or deletes.
+Investigate historical data.
+Restore previous table states.
+Reduce recovery complexity.
+
+Snowflake also offers Fail-safe for eligible permanent tables, providing an additional disaster-recovery mechanism managed by Snowflake.
+Important: Fail-safe is not a normal user-accessible backup or query feature.
+
+5. Secure Data Sharing
+
+6. Automatic Performance Optimization-Snowflake automatically handles many infrastructure-management tasks.
+
+For example:
+Micro-partition creation
+Columnar storage organization
+Query optimization
+Metadata management
+Automatic warehouse suspension and resumption when configured
+
+Eg:SELECT
+    CUSTOMER_ID,
+    SUM(SALES_AMOUNT)
+FROM SALES
+WHERE SALES_DATE >= '2026-01-01'
+GROUP BY CUSTOMER_ID;
+
+Snowflake can use micro-partition metadata to avoid scanning irrelevant data.This is called micro-partition pruning.
+Advantage
+
+Data engineers generally do not need to manually manage traditional database indexes or physical partitions for every table.
+However, performance tuning is still important. Large Snowflake workloads may benefit from clustering, search optimization,
+materialized views, query profiling, and appropriate warehouse sizing.
+
+7. Concurrency and Workload Isolation
+Suppose 500 users execute analytical queries simultaneously.
+Snowflake supports multi-cluster warehouses that can add compute clusters based on workload demand.
+Example:
+CREATE WAREHOUSE REPORTING_WH
+WAREHOUSE_SIZE = 'MEDIUM'
+MIN_CLUSTER_COUNT = 1
+MAX_CLUSTER_COUNT = 5
+SCALING_POLICY = 'STANDARD'
+AUTO_SUSPEND = 60
+AUTO_RESUME = TRUE;
+
+Advantages
+Handles concurrent analytical workloads.
+Helps reduce query queuing.
+Supports multiple teams sharing the same data.
+Allows compute resources to scale based on demand.
+
+Comparison: BigQuery, Redshift, and Synapse also support concurrency management. Snowflake's distinction is its 
+warehouse-based isolation and multi-cluster scaling model.
+
+8.Broad ecosystem: Supports SQL, Python, Snowpark, dbt, Airflow, Power BI, and other tools.
+
+--------------------------------------------------------------------------------------------------------------
+	   
 ----QQ.Regarding scalable DWHing solutions,they might be having terabytes of data,how these DWH solutions are actually helping us to perform the analytical queries at the 
        much faster phase??
 ----QQ. Does BQ, Redshift, Synapse Analytics does  parallel and distributed processing??
@@ -211,6 +359,42 @@ Its primary purpose is to handle queries that exceed the Interactive Warehouse's
 -----QQ. How snowflake maintians metedata and what is the mechanism??
 ------QQ. How to check query plan in snowflake which is like Explain or Explain analyze???
 -----QQ. Does datawarehouse have indexing?
+-----QQ.Secure data sharing and sql queries on it??
+This is another major reason organizations choose Snowflake.
+Traditional Approach - Suppose Company A wants to share data with Company B.
+Typically, it might:
+Extract data into files.
+Upload files to cloud storage.
+Transfer files to Company B.
+Company B loads them into its warehouse.
+Repeat the process when data changes.
+
+Snowflake Approach
+Snowflake supports secure data sharing without requiring recipients to maintain a separate physical copy of the 
+shared data.
+
+CREATE SHARE SALES_SHARE;
+
+GRANT USAGE ON DATABASE SALES_DB
+TO SHARE SALES_SHARE;
+
+GRANT USAGE ON SCHEMA SALES_DB.PUBLIC
+TO SHARE SALES_SHARE;
+
+GRANT SELECT ON TABLE SALES_DB.PUBLIC.ORDERS
+TO SHARE SALES_SHARE;
+
+Additional configuration is required to assign consumers and complete the sharing process.
+Advantages
+No traditional ETL-based data transfer required for supported sharing scenarios.
+Consumers can access current shared data.
+Data providers retain control over shared objects.
+Useful for collaboration between organizations.
+
+BigQuery Analytics Hub and other cloud services also support data sharing. Snowflake's advantage is its mature, 
+integrated sharing model and marketplace ecosystem.
+
+       
 	
 3)what is snowpark ??
 4)How many ways of loading data into snowflake , list them?
