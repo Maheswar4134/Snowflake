@@ -611,6 +611,107 @@ Snowflake provides Tasks, Streams, Stored Procedures, Snowpark, and Dynamic Tabl
 Tasks are used to schedule and orchestrate SQL workloads, whereas Spark provides a distributed processing engine for general-purpose large-scale data processing.
 --------------------------------------------------------------------------------------------------------------------------
 ----QQ. Do we have internal tables in snowflake , if so where the internal tables data is getting stored??
+Yes! Snowflake has internal tables, and they are the most commonly used tables in a Snowflake data warehouse.
+In Snowflake, internal tables are tables whose data is stored and managed within Snowflake's own cloud storage infrastructure.
+
+1. Where is internal table data stored?
+When you create a table in Snowflake:
+CREATE TABLE EMPLOYEE (
+    EMP_ID INT,
+    EMP_NAME VARCHAR(100),
+    SALARY NUMBER(10,2)
+);
+Snowflake stores the table data in its central cloud storage layer, not inside the virtual warehouse.
+The storage location depends on your Snowflake cloud deployment:
+AWS: Amazon S3
+Azure: Azure Blob Storage
+Google Cloud: Google Cloud Storage
+Snowflake manages the underlying storage infrastructure. You don't directly access or manage these storage files.
+
+How is the data physically stored?
+Snowflake does not store your table as a traditional single file.
+Instead, it automatically:
+Converts incoming data into an optimized, compressed, columnar format.
+Divides the data into small storage units called micro-partitions.
+Stores these micro-partitions in cloud object storage.
+Maintains metadata about the micro-partitions for query optimization.
+ 
+Types of internal tables
+Snowflake supports different table types:
+Table type             Data retention
+Permanent             Persistent; supports Time Travel and Fail-safe
+Transient             Persistent, but no Fail-safe
+Temporary             Exists only for the session
+
+Type          Lifetime             Time Travel      Fail-safe               Use case
+Permanent     Until dropped        Yes              Yes                    Business-critical data
+Transient     Until dropped       Up to 1 day        No                    Intermediate ETL data
+Temporary     Current session     Up to 1 day        No                    Session-specific processing
+
+Permanent table
+CREATE TABLE EMPLOYEE (
+    ID NUMBER,
+    NAME VARCHAR
+);
+
+Transient table
+CREATE TRANSIENT TABLE STG_EMPLOYEE (
+    ID NUMBER,
+    NAME VARCHAR
+);
+
+Temporary table
+CREATE TEMPORARY TABLE TEMP_EMPLOYEE (
+    ID NUMBER,
+    NAME VARCHAR
+);
+""""""""""The default table type is permanent."""""""""""""""
+
+All three use Snowflake-managed storage for standard Snowflake tables
+
+QQ>>Does a virtual warehouse store table data?
+No. This is an important concept in Snowflake architecture.
+Snowflake separates storage and compute.
+for example:
+You create a table: data is stored in Snowflake's cloud storage.
+You run a SELECT query: the virtual warehouse reads the required data and processes it.
+You suspend the virtual warehouse: your table data remains safely stored.
+ Internal tables vs External tables
+Feature                   Internal table                           External table
+Data location            Snowflake-managed cloud storage           External cloud storage
+Data management          Snowflake                                 External storage provider / customer
+Querying                 SQL                                       SQL
+Typical use              Data warehousing                          Data lakes
+
+Snowflake internal tables store data in Snowflake-managed cloud storage using compressed, 
+columnar micro-partitions. Virtual warehouses provide compute power but do not permanently store table data.
+
+Internal table = Data lives in Snowflake.
+External table = Data lives outside Snowflake; Snowflake references it.
+
+C. Hybrid tables
+Snowflake also supports hybrid tables.
+Hybrid tables are designed for transactional workloads that require low-latency point lookups and row-level operations.
+They differ from standard Snowflake analytical tables:
+
+Standard table                                  Hybrid table
+Columnar storage                                Row-oriented primary storage with secondary columnar storage
+Analytical workloads                            Transactional and operational workloads
+Micro-partition-based organization              Indexed access
+
+Standard-table constraints are generally not 
+enforced for PK, FK and UNIQUE                  Supports enforced constraints
+Analytical queries                              Low-latency point lookups and transactions
+
+Example:
+CREATE HYBRID TABLE CUSTOMER (
+    CUSTOMER_ID NUMBER PRIMARY KEY,
+    CUSTOMER_NAME VARCHAR,
+    EMAIL VARCHAR
+);
+
+Interview distinction: Snowflake is primarily an analytical data warehouse,
+but hybrid tables provide additional capabilities for transactional workloads.
 --------------------------------------------------------------------------------------------------------------------------------
 ----QQ. Put and copy into commands in snowflake??
 Snowflake provides two commonly used commands in the internal-stage loading process.
@@ -1062,6 +1163,7 @@ ORDER BY START_TIME DESC;
 75)what are multiple parameters or options that we can pass while creating dynamic tables like - TARGET_LAG = DOWNSTREAM
 76)Difference between compute cluster/virtual warehouse/compute nodes and list the hierarchy of compute recources in snwoflkake??
 77)What is horizon context and how does it work and how metadata management is happening in snowflake??
+78)Syntax and usecase for fail safe and time travel and data sharing???
 
 
 
