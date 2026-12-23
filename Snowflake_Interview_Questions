@@ -869,10 +869,92 @@ CREATE TABLE EMPLOYEE (
     EMP_NAME VARCHAR,
     SALARY NUMBER
 );
+
+""""""""""""Real-time interview scenario""""""""""""""""""""
+Interviewer: Your company has 10 TB of historical data stored in AWS S3. You want to query this data using 
+Snowflake without loading all 10 TB into Snowflake. What would you use?
+
+I would use a Snowflake external table.
+This allows Snowflake to query data directly from external cloud storage without physically loading the underlying
+files into Snowflake-managed table storage.
+
+One important additional concept: If you want to query external files but also get better performance and 
+Snowflake-managed storage, you can consider Snowflake's Iceberg tables, depending on your architecture requirements.
 ------------------------------------------------------------------------------------------------------------------------------
 ---QQ.How query execution happened in snowflake??
 
 ----------------------------------------------------------------------------------------------------------------------------------
+----QQQ.  Snowflake Iceberg Tables.
+Iceberg tables are another type of table supported by Snowflake. They are based on an open table format called Apache Iceberg.
+The main purpose of Iceberg tables is to allow Snowflake and other data platforms to work with the same data without necessarily moving or duplicating it.
+Let's understand this with an example.
+
+1. What is an Iceberg table?
+Imagine your company has data stored in AWS S3.
+You want to:
+Query that data using Snowflake.
+Also query the same data using Apache Spark or Databricks.
+Avoid maintaining multiple copies of the data.
+This is where Iceberg comes in.
+
+Apache Iceberg is an open table format that manages data files and metadata so different processing engines can 
+understand and work with the same table.
+It supports:
+ACID transactions
+Schema evolution
+Hidden partitioning
+Table snapshots and time travel
+
+2. Where is Iceberg table data stored?
+Option A: Snowflake-managed storage
+Option B: External cloud storage
+
+How to create an Iceberg table in Snowflake?
+Example using Snowflake-managed storage:
+
+CREATE ICEBERG TABLE EMPLOYEE_ICEBERG (
+    EMP_ID INT,
+    EMP_NAME VARCHAR(100),
+    SALARY NUMBER(10,2)
+)
+CATALOG = 'SNOWFLAKE'
+EXTERNAL_VOLUME = 'SNOWFLAKE_MANAGED';
+
+Here:
+CREATE ICEBERG TABLE: Creates an Iceberg table.
+CATALOG = 'SNOWFLAKE': Snowflake manages the Iceberg catalog.
+EXTERNAL_VOLUME = 'SNOWFLAKE_MANAGED': Snowflake manages the data and metadata storage.
+You can also create an Iceberg table using your own external cloud storage
+
+6. When should we use which table?
+Internal table: When you want Snowflake to manage your data warehouse storage and processing.
+External table: When you want to query files already present in external cloud storage without loading them into Snowflake.
+Iceberg table: When you want an open table format that supports interoperability between Snowflake and other data 
+processing engines.
+------------------------------------------------------------------------------------------------------------------
+---QQ.The difference between Snowflake-managed Iceberg tables and externally managed Iceberg tables is mainly about who manages the table's data, metadata, 
+catalog and lifecycle.
+"Snowflake-managed Iceberg tables use Snowflake as the Iceberg catalog. Snowflake manages the table metadata, 
+catalog and lifecycle maintenance, including compaction.
+
+Externally managed Iceberg tables use an external catalog such as AWS Glue or another Iceberg REST catalog. 
+Snowflake connects to that catalog to query the table, while the external ecosystem is responsible for 
+table management and maintenance.
+
+Both support the Apache Iceberg format, but the responsibility for managing the table differs."
+
+Externally managed Iceberg tables
+For example, suppose your company uses AWS Glue to manage Iceberg tables.
+Snowflake can connect to AWS Glue using a catalog integration and query those tables.
+
+CREATE ICEBERG TABLE EMPLOYEE_EXT
+    EXTERNAL_VOLUME = 'MY_VOLUME'
+    CATALOG = 'GLUE'
+    CATALOG_TABLE_NAME = 'EMPLOYEE'
+    CATALOG_NAMESPACE = 'HR';
+
+The exact syntax and options depend on the catalog integration configuration.
+-------------------------------------------------------------------------------------------------------------
 -----QQ. How snowflake maintians metedata and what is the mechanism??
 If we consider  Cloud services layer in snowflake architecture:
 This is the coordination and management layer.
