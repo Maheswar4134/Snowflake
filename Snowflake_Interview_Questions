@@ -512,18 +512,192 @@ A) Result cache
 Stores the results of previously executed queries.
 Example: SELECT SUM(sales)
 FROM sales;
+
+Suppose this query executes for the first time and takes 20 seconds.
+If the same query is executed again, and the cached result is still valid, Snowflake may return the previously calculated result without executing the underlying 
+query again.
+Important:
+Persisted query results are generally available for 24 hours.
+Changes to the underlying data can invalidate the result.
+Other query and security conditions also affect cache reuse.
+
+B. Warehouse cache (local disk cache)
+Each running virtual warehouse maintains a local cache of table data that it accesses.
+Suppose you execute:
+SELECT * FROM sales WHERE region = 'EAST';
+
+The first query may need to retrieve data from cloud storage.
+The warehouse can cache accessed data locally.
+When another query needs the same data, it may read from this local cache rather than retrieving it again from remote storage.
+
+Important:
+The cache belongs to the warehouse.
+Larger warehouses generally have larger caches.
+Suspending a warehouse drops its local data cache.
+Resuming a warehouse requires the cache to be rebuilt.
+
+C. Metadata cache
+Snowflake maintains metadata about tables, columns, micro-partitions, and other database objects.
+This metadata helps the optimizer determine which data needs to be scanned.
+For example, if a micro-partition's metadata indicates that it cannot contain the requested date, Snowflake can skip it.
 ---------------------------------------------------------------------------------------------------------------------------------------------
 ----QQ. What is the cluster control software used for shared disk architecture , if so, what is that software in snowflake being used??
+
+----------------------------------------------------------------------------------------------------------------------------------------
 ----QQ. Does datawarehouse supports ACID properties??
+Yes
+Most modern relational data warehouses support ACID transaction properties, although the precise behavior depends on the platform and table type.
+Look into ACID properties definitions and usage.
+
+Snowflake Data Warehouse fully supports ACID properties (Atomicity, Consistency, Isolation, and Durability).
+Snowflake ensures ACID compliance through its transaction management and cloud storage architecture.
+It supports transactional operations, including BEGIN, COMMIT, and ROLLBACK, and uses MVCC for transaction isolation.
+
+Important Snowflake concepts
+MVCC: Enables concurrent queries and transactions without blocking readers unnecessarily.
+Time Travel: Allows you to access historical data and recover from accidental changes within the configured retention period.
+Fail-safe: Provides additional data recovery protection managed by Snowflake.
+Micro-partitions: Snowflake's immutable storage structures help support efficient data management.
+--------------------------------------------------------------------------------------------------------------------------------------
 ----QQ. Do we have job , task in snowflake similar to spark??
+Yes. Snowflake supports several mechanisms for automating data processing.However, a Snowflake task is not exactly the same as a Spark job.
+Let's understand the available options.
+A) Tasks
+Definition: A task is a Snowflake object that executes SQL statements or stored procedures on a schedule or based on an event.
+
+CREATE TASK DAILY_SALES_TASK
+WAREHOUSE = COMPUTE_WH
+SCHEDULE = 'USING CRON 0 2 * * * UTC'
+AS
+INSERT INTO DAILY_SALES
+SELECT *
+FROM SALES
+WHERE ORDER_DATE = CURRENT_DATE() - 1;
+
+the task is scheduled to run daily.
+
+To start it:ALTER TASK DAILY_SALES_TASK RESUME;
+To suspend it:ALTER TASK DAILY_SALES_TASK SUSPEND;
+
+B)Task graphs
+Suppose we have three ETL operations:
+Load data into staging.
+Transform staging data.
+Load the final data warehouse table.
+We can create a parent-child task structure.
+Tasks can execute sequentially or in parallel, depending on their dependencies.
+
+C. Streams
+A stream captures changes made to a table.
+For example:
+New records inserted.
+Existing records updated.
+Records deleted.
+This is useful for Change Data Capture (CDC).
+
+D. Dynamic tables
+Dynamic tables allow you to define the desired result using SQL, while Snowflake manages refreshes and dependencies.
+CREATE DYNAMIC TABLE DAILY_SALES_SUMMARY
+TARGET_LAG = '1 HOUR'
+WAREHOUSE = COMPUTE_WH
+AS
+SELECT
+    ORDER_DATE,
+    SUM(SALES_AMOUNT) AS TOTAL_SALES
+FROM SALES
+GROUP BY ORDER_DATE;
+
+Snowflake provides Tasks, Streams, Stored Procedures, Snowpark, and Dynamic Tables for data processing and automation. 
+Tasks are used to schedule and orchestrate SQL workloads, whereas Spark provides a distributed processing engine for general-purpose large-scale data processing.
+--------------------------------------------------------------------------------------------------------------------------
 ----QQ. Do we have internal tables in snowflake , if so where the internal tables data is getting stored??
-----QQ. Load and copy commands in snowflake??
+--------------------------------------------------------------------------------------------------------------------------------
+----QQ. Put and copy into commands in snowflake??
+Snowflake provides two commonly used commands in the internal-stage loading process.
+
+PUT command
+Definition: PUT uploads files from your local machine into a Snowflake internal stage.
+Example:
+PUT file://C:/data/employee.csv
+@MY_STAGE
+AUTO_COMPRESS = TRUE;
+
+Here:
+file:// represents the local file.
+@MY_STAGE represents the Snowflake internal stage.
+The file is uploaded to Snowflake's staging storage.
+
+COPY INTO command
+Definition: COPY INTO loads staged files into an existing Snowflake table.
+
+COPY INTO EMPLOYEE
+FROM @MY_STAGE
+FILE_FORMAT = (
+    TYPE = CSV
+    SKIP_HEADER = 1
+);
+This loads the staged CSV file into the EMPLOYEE table.
+
+End-to-end loading process
+We have a CSV file on our local system.
+We upload the file using PUT.
+Snowflake stores the file in an internal stage.
+We execute COPY INTO.
+Snowflake reads the staged file.
+Snowflake loads the records into the target table.
+
+Difference between PUT and COPY
+PUT                                                   COPY INTO
+Uploads local files                                   Loads staged files into tables
+Local machine to internal stage                       Stage to database table
+Used before COPY                                      Used after staging
+Does not insert records into the target table         Inserts records into the target table
+
+Can COPY INTO load directly from cloud storage?
+Yes.
+Snowflake supports:
+Internal stages.
+External stages.
+External cloud locations.
+
+COPY INTO EMPLOYEE
+FROM @MY_S3_STAGE
+FILE_FORMAT = (TYPE = CSV);
+
+Here, MY_S3_STAGE represents an external stage connected to cloud storage.
+Important interview point: PUT is for local-to-internal-stage uploads.
+It is not the command used to upload files directly to an external S3 or Azure stage. Use the cloud provider's upload utilities for that.
+-------------------------------------------------------------------------------------------------------------------------
 ----QQ. WHat are micro-partitions in Snowlfake and how it is different from partitioninh ang clustering??
 ----QQ. What is clustering key and how it is defined in create table statement?
 ----QQ. Sql syntax to create internal table??
 ----QQ.WHat is the default size of micro partition in SF table
+------------------------------------------------------------------------------------------------------------------------------
 ---QQ.How query execution happened in snowflake??
+
+----------------------------------------------------------------------------------------------------------------------------------
 -----QQ. How snowflake maintians metedata and what is the mechanism??
+If we consider  Cloud services layer in snowflake architecture:
+This is the coordination and management layer.
+It handles:
+Authentication.
+Access control.
+Query parsing.
+Query compilation.
+Query optimization.
+Metadata management.
+Transaction coordination.
+
+What kind of metadata does Snowflake maintain?
+For example, consider a SALES table.
+
+Snowflake maintains information about:
+Metadata                      Example
+Database metadata             Database name
+Schema metadata               Schema name
+Table metadata                Table name, type
+Column metadata               Column names
+------------------------------------------------------------------------------------------------------------------------------
 ------QQ. How to check query plan in snowflake which is like Explain or Explain analyze???
 -----QQ. Does datawarehouse have indexing?
 -----QQ.Secure data sharing and sql queries on it??
