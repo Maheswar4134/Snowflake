@@ -190,8 +190,106 @@ One important thing to remember: Fallback Warehouse is not a backup for a suspen
 Its primary purpose is to handle queries that exceed the Interactive Warehouse's execution timeout.
 ---------------------------------------------------------------------------------------------------------
 ----QQ.How does warehouse sizing affect Snowflake credits?
+       A virtual warehouse is a cluster of compute resources used to execute SQL queries and perform data loading operations.
+	   It is not the location where your permanent data is stored.
+	   Warehouse sizes
+Snowflake offers the following standard warehouse sizes:
+Warehouse size:        Relative compute capacity               Approx. credits/hour
+x-small                 1x                                              1
+small                   2x                                              2 
+medium                  4x                                              4      
+large                   8x                                              8  
+x-large                 16x                                             16  
+2x-large                32x                                             32    
+3x-large                64x                                             64 
+4x-large                128x                                            128    
+5x-large                256x                                            256   
+6x-large                512x                                            512   
+
+These are standard warehouse compute rates; actual billing depends on the warehouse configuration, running time, and applicable billing rules.
+The bigger the warehouse, the more compute resources it gets and the higher its credit consumption rate.
+For example:Suppose we execute the same query on two warehouses.
+
+
+Warehouse               Query duration              Compute consumption
+X-Small                  10 minutes                 0.167 credits
+Medium                   3 minutes                  0.20 credits
+
+The Medium warehouse finishes faster but consumes more credits in this example.
+This is important:
+A bigger warehouse does not necessarily mean lower credit consumption.
+It may reduce query execution time, but it also increases the credit consumption rate.
+
+When should we use different warehouse sizes?
+X-Small/Small: Development, testing, small workloads.
+Medium/Large: Regular business reporting and moderate transformations.
+X-Large: Large analytical queries and heavy ETL.
+2X-Large and above: Very large workloads requiring substantial compute capacity.
+The correct warehouse size depends on query complexity, concurrency, memory requirements, and SLA.
+----------------------------------------------------------------------------------------------------------------------------------------
 ----QQ.What is the difference between Auto-suspend and Auto-resume?
+These two settings help control Snowflake warehouse availability and costs.
+a)Auto-suspend
+Definition: Automatically suspends a warehouse when it has been idle for a specified period.
+eg:
+CREATE WAREHOUSE my_wh
+WITH
+WAREHOUSE_SIZE = 'MEDIUM'
+AUTO_SUSPEND = 60;
+
+If no queries are running for the configured idle period, Snowflake suspends the warehouse.
+Benefits:
+Prevents unnecessary compute consumption.
+Saves credits.
+Useful for warehouses with intermittent workloads.
+
+Auto-resume
+Definition: Automatically starts a suspended warehouse when a new query is submitted to it.
+Eg:
+CREATE WAREHOUSE my_wh
+WITH
+WAREHOUSE_SIZE = 'MEDIUM'
+AUTO_SUSPEND = 60
+AUTO_RESUME = TRUE;
+
+Difference
+Auto-suspend                         Auto-resume
+Stops the warehouse                  Starts the warehouse
+Triggered by inactivity              Triggered by a workload
+Helps save credits                   Helps make the warehouse available
+Configured using AUTO_SUSPEND        Configured using AUTO_RESUME
+
+Suspending a warehouse does not delete data. It only stops compute resources. However, the warehouse's local data cache is dropped when it is suspended.
+--------------------------------------------------------------------------------------------------------------------------------------------
 ----QQ.Can we resize a warehouse while queries are running?
+Yes, Snowflake supports resizing a virtual warehouse while it is running.
+Example:ALTER WAREHOUSE my_wh
+SET WAREHOUSE_SIZE = 'XLARGE';
+
+However, understand the behavior:
+Resizing does not normally terminate running queries.
+Existing queries generally continue on the resources they were already using.
+The newly added compute resources can help subsequent workloads.
+A resize may take time to complete.
+Scaling up is useful when queries need more compute resources.
+Scaling down can reduce compute costs.
+For concurrency scaling, Snowflake also supports multi-cluster warehouses.
+
+Single-cluster vs Multi-cluster warehouse
+Single-cluster warehouse:
+One compute cluster handles the workload.
+
+Multi-cluster warehouse:
+Multiple compute clusters can be started to handle increased concurrency.
+
+Example:
+Suppose 100 users are running queries simultaneously.
+A single cluster might experience queuing. A multi-cluster warehouse can add clusters to handle concurrent workloads.
+
+Important distinction:
+Resizing = Increasing or decreasing the compute power of a cluster.
+Multi-cluster scaling = Adding or removing clusters to handle concurrency.
+------------------------------------------------------------------------------------------------------------------------------------------
 ----QQ.what are all the daatwarehouses that consists of shared nothing, shared disk and conisting both(hybrid) architectures??
 ---------------------------------------------------------------------------------------------------------
 QQ.If we are hosting /setting up snowflake in the cloud then,what is the difference that it make from their own cloud like bigquery, redshift, synapse??
@@ -339,13 +437,82 @@ Comparison: BigQuery, Redshift, and Synapse also support concurrency management.
 warehouse-based isolation and multi-cluster scaling model.
 
 8.Broad ecosystem: Supports SQL, Python, Snowpark, dbt, Airflow, Power BI, and other tools.
-
 --------------------------------------------------------------------------------------------------------------
-	   
 ----QQ.Regarding scalable DWHing solutions,they might be having terabytes of data,how these DWH solutions are actually helping us to perform the analytical queries at the 
        much faster phase??
+
+Imagine an organization has 10 TB of sales data and wants to execute:
+SELECT region, SUM(sales_amount)
+FROM sales
+WHERE order_date >= '2025-01-01'
+GROUP BY region;
+
+A traditional database might process this workload using a limited number of resources on a single server.
+A distributed data warehouse uses several optimization techniques.
+
+1. Massively Parallel Processing (MPP)
+Instead of processing the entire dataset on one machine, the warehouse distributes work across multiple compute nodes.
+The query is divided into smaller execution tasks.
+Different compute nodes process different portions of the data.
+Each node performs filtering, aggregation, and other operations.
+Partial results are combined to produce the final result.
+This is called parallel processing.
+
+2. Columnar storage
+Traditional row-based storage stores data like this: row by row which is most unoptimized for analytical and aggregation queries and difficult for compression.
+
+Columnar storage stores values by column:
+ID: 1, 2, 3
+Name: John, Sam, Alex
+Region: East, West, East
+Sales: 500, 700, 900
+If your query needs only Region and Sales, the warehouse can read those columns without scanning unnecessary columns.
+Benefits:
+Less data scanned.
+Better compression.
+Faster analytical aggregations.
+Improved I/O efficiency.
+
+3. Data pruning
+The warehouse avoids scanning data that cannot satisfy the query.
+For example, if a query asks for January 2025 data, the warehouse can skip storage sections that contain only data from 2023.
+Snowflake achieves this through micro-partition metadata and pruning.
+
+4. Compression
+Data warehouses compress data to reduce storage consumption and the amount of data transferred from storage.
+
+5. Caching
+Frequently accessed data or previously calculated results can be reused.
+
+6. Query optimization
+The query optimizer determines an efficient execution strategy, including:
+Join order,Join algorithms,Filtering order,Aggregation strategies,Data movement,Parallel execution.
+----------------------------------------------------------------------------------------------------------------------------------------------
+-------QQ.What kind of file formats does snwoflake suppots??
+
+
+----------------------------------------------------------------------------------------------------------------------------------------------------------
 ----QQ. Does BQ, Redshift, Synapse Analytics does  parallel and distributed processing??
+Yes – all three support distributed processing
+Platform           How parallel processing works
+Snowflake         Virtual warehouse compute clusters process data in parallel
+BigQuery          Distributed execution using slots
+Redshift          Leader node coordinates compute nodes and their slices
+Synapse Dedicated SQL Pool Control node distributes work across compute nodes and 60 distributions
+
+A few important differences:
+BigQuery: Uses slots, which represent units of computational capacity. Google manages the underlying infrastructure.
+Redshift: Uses a leader node to coordinate distributed compute nodes.
+Synapse: Uses a control node, compute nodes, and Data Movement Service (DMS).
+Snowflake: Uses virtual warehouses, with compute resources separated from persistent storage.
+-------------------------------------------------------------------------------------------------------------------------------------------
 ----QQ. Does Snowflake maintians cache layer to fasten up the queries??
+Snowflake uses different caching mechanisms to improve query performance.
+A) Result cache
+Stores the results of previously executed queries.
+Example: SELECT SUM(sales)
+FROM sales;
+---------------------------------------------------------------------------------------------------------------------------------------------
 ----QQ. What is the cluster control software used for shared disk architecture , if so, what is that software in snowflake being used??
 ----QQ. Does datawarehouse supports ACID properties??
 ----QQ. Do we have job , task in snowflake similar to spark??
@@ -623,6 +790,9 @@ ORDER BY START_TIME DESC;
 73)How to automate stream/ task to get to resume state??
 74)what are dynamic tables ??
 75)what are multiple parameters or options that we can pass while creating dynamic tables like - TARGET_LAG = DOWNSTREAM
+76)Difference between compute cluster/virtual warehouse/compute nodes and list the hierarchy of compute recources in snwoflkake??
+77)What is horizon context and how does it work and how metadata management is happening in snowflake??
+
 
 
 
