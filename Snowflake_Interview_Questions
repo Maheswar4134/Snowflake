@@ -668,10 +668,106 @@ Here, MY_S3_STAGE represents an external stage connected to cloud storage.
 Important interview point: PUT is for local-to-internal-stage uploads.
 It is not the command used to upload files directly to an external S3 or Azure stage. Use the cloud provider's upload utilities for that.
 -------------------------------------------------------------------------------------------------------------------------
-----QQ. WHat are micro-partitions in Snowlfake and how it is different from partitioninh ang clustering??
+----QQ. WHat are micro-partitions in Snowlfake and how it is different from partitioninh ang clustering?? WHat is the default size of micro partition in SF table
+A micro-partition is a small, automatically generated, compressed storage unit in which Snowflake physically organizes table data.
+Snowflake automatically divides table data into micro-partitions when data is loaded.
+
+What is the size of a micro-partition? - 50–500 MB
+A Snowflake micro-partition contains approximately:
+50 MB to 500 MB of uncompressed data. and The actual physical storage size is smaller because data is compressed.
+
+How does Snowflake use micro-partitions?
+Suppose we have a sales table containing 100 million records.
+Snowflake automatically organizes these records into multiple micro-partitions.
+Each micro-partition maintains metadata such as:
+Minimum value of each column.
+Maximum value of each column.
+Number of distinct values.
+Other information used for query optimization.
+Example:
+Micro-partition         Minimum order date             Maximum order date
+MP1                    2023-01-01                       2023-03-31
+MP2                    2023-04-01                       2023-06-30
+MP3                    2023-07-01                       2023-09-30
+MP4                    2023-10-01                       2023-12-31
+
+Now execute:
+SELECT * FROM SALES WHERE ORDER_DATE BETWEEN '2023-07-01' AND '2023-09-30';
+
+Snowflake can identify that MP3 contains the required dates and skip the other micro-partitions.
+This process is called micro-partition pruning.
+It reduces the amount of data scanned and improves query performance.
+
+Snowflake always uses micro-partitions. Clustering helps improve how rows are organized across those micro-partitions.
+
+Micro-partition vs traditional partitioning vs clustering
+These three concepts are often confused.
+
+Feature           Traditional partitioning                             Micro-partitioning                                            Clustering
+Definition        Divides data into logical/physical partitions        Automatically organizes data into small storage units         Organizes data according to selected columns
+User involvement  Usually required                                     Automatic                                                     Optional configuration
+Maintenance       May require management                               Automatic                                                     Automatic background maintenance when enabled
+Purpose           Organize large datasets                              Efficient storage and pruning                                 Improve pruning for frequently filtered columns
+Example           Partition by month                                   Automatic MP creation                                         Cluster by order date
+----------------------------------------------------------------------------------------------------------------------------
 ----QQ. What is clustering key and how it is defined in create table statement?
+ A clustering key is a column or combination of columns that Snowflake uses as a guideline for organizing data across micro-partitions.
+Clustering is particularly useful when:
+Tables contain billions of rows.
+Queries frequently filter on specific columns.
+Data is poorly organized for common query patterns.
+Micro-partition pruning is not sufficiently effective.
+example:
+CREATE TABLE SALES (
+    ORDER_ID NUMBER,
+    CUSTOMER_ID NUMBER,
+    ORDER_DATE DATE,
+    REGION VARCHAR,
+    SALES_AMOUNT NUMBER
+);
+
+Most of our queries filter using ORDER_DATE.
+For example:
+SELECT * FROM SALES WHERE ORDER_DATE BETWEEN '2025-01-01' AND '2025-01-31';
+We can define a clustering key:  ALTER TABLE SALES CLUSTER BY (ORDER_DATE);
+
+Alternatively, while creating the table:
+CREATE TABLE SALES (
+    ORDER_ID NUMBER,
+    CUSTOMER_ID NUMBER,
+    ORDER_DATE DATE,
+    REGION VARCHAR,
+    SALES_AMOUNT NUMBER
+)
+CLUSTER BY (ORDER_DATE);
+
+Can we define multiple clustering columns?
+Yes.
+ALTER TABLE SALES
+CLUSTER BY (ORDER_DATE, REGION);
+
+When should we use clustering?
+Suppose:
+Your table contains 5 billion records.
+Most queries filter by date.
+Data arrives in random date order.
+Queries are scanning a large number of micro-partitions.
+Clustering by date may improve pruning.
+
+When should we avoid clustering?
+Small tables.
+Tables with already efficient data organization.
+Tables with few queries.
+Tables where clustering maintenance costs exceed the performance benefits.
+
+Clustering is not free. Automatic clustering consumes compute credits when it performs reclustering work.
+--------------------------------------------------------------------------------------------------------------------------------------------------------------
 ----QQ. Sql syntax to create internal table??
-----QQ.WHat is the default size of micro partition in SF table
+CREATE TABLE EMPLOYEE (
+    EMP_ID NUMBER,
+    EMP_NAME VARCHAR,
+    SALARY NUMBER
+);
 ------------------------------------------------------------------------------------------------------------------------------
 ---QQ.How query execution happened in snowflake??
 
