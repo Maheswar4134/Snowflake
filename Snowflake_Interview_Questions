@@ -291,6 +291,112 @@ Resizing = Increasing or decreasing the compute power of a cluster.
 Multi-cluster scaling = Adding or removing clusters to handle concurrency.
 ------------------------------------------------------------------------------------------------------------------------------------------
 ----QQ.what are all the daatwarehouses that consists of shared nothing, shared disk and conisting both(hybrid) architectures??
+Data Warehouse Architectures: Shared-Nothing, Shared-Disk and Hybrid
+
+In data warehousing, database systems are commonly classified into three major architectures:
+Shared-Nothing Architecture
+Shared-Disk Architecture
+Hybrid Architecture (combines characteristics of shared-nothing and shared-disk)
+
+Let's understand each architecture, the data warehouses that use them, and how Snowflake fits into this classification.
+
+1. Shared-Nothing Architecture
+Independent compute + storage
+In shared-nothing architecture, each node has its own:
+CPU
+Memory
+Local storage
+Nodes communicate with one another over a network, but they do not share their local storage or memory.
+
+Example:Imagine a data warehouse with three nodes:
+
+Node         CPU         Memory          Storage
+Node 1       Own         Own              Own
+Node 2       Own         Own              Own
+Node 3       Own         Own              Own
+
+If a query needs to process 1 TB of data, the system distributes the work across multiple nodes.
+Each node processes its assigned data and sends results to the coordinator.
+
+Data warehouses using Shared-Nothing
+Teradata
+Amazon Redshift
+Greenplum
+Vertica
+IBM Netezza
+
+Advantages:
+High scalability through adding nodes.
+Parallel query processing.
+Less resource contention between nodes.
+
+Disadvantages:
+Data redistribution can be expensive.
+Node failures can affect query processing.
+Scaling storage and compute together can be inefficient.
+
+2. Shared-Disk Architecture
+Multiple compute nodes + centralized storage
+In shared-disk architecture, multiple compute nodes have their own:
+CPU
+Memory
+But all nodes access the same centralized storage.
+
+Example:
+Imagine three database servers accessing one common storage system.
+Node    CPU   Memory   Storage
+Node 1  Own   Own       Shared
+Node 2  Own   Own       Shared
+All nodes can access the same database files.
+
+Data warehouses and databases using Shared-Disk
+Oracle RAC
+IBM Db2 pureScale
+Hadoop HDFS-based systems (a related distributed-storage model, not a pure shared-disk database architecture)
+
+Advantages:
+Centralized storage management.
+Easier data sharing between compute nodes.
+Independent compute scaling to some extent.
+No need to distribute separate copies of the entire database to each node.
+
+Disadvantages:
+Shared storage can become a bottleneck.
+Requires coordination for concurrent access.
+Storage infrastructure can become a critical dependency.
+
+3. Hybrid Architecture
+Combines shared-disk + shared-nothing
+This architecture combines the benefits of both architectures.
+
+How does it work?
+Storage is centralized and shared across compute clusters.
+Compute resources are independent.
+Each compute cluster processes data in parallel.
+Nodes can cache portions of the data locally for performance.
+
+Data warehouses using Hybrid Architecture
+Snowflake
+Vertica Eon Mode
+Amazon Redshift Serverless (uses decoupled storage and compute; not an exact equivalent to Snowflake's architecture)
+Snowflake explicitly describes its architecture as a hybrid of shared-disk and shared-nothing architectures. 
+
+Important: Understand Snowflake's architecture with a real exampleSuppose you have one Snowflake database containing 5 TB of data.
+You create three virtual warehouses:
+
+Centralized Snowflake Storage
+5 TB
+Shared persistent data
+|                       |                |
+DEV                     QA              PROD
+Comppute                Compute          Compute
+
+DEV warehouse runs development queries.
+QA warehouse runs testing queries.
+PROD warehouse runs production queries.
+All three can access the same underlying database, subject to permissions.
+This is why Snowflake is considered a hybrid architecture.
+
 ---------------------------------------------------------------------------------------------------------
 QQ.If we are hosting /setting up snowflake in the cloud then,what is the difference that it make from their own cloud like bigquery, redshift, synapse??
        1. Architecture: Separation of Storage and Compute
@@ -489,6 +595,101 @@ The query optimizer determines an efficient execution strategy, including:
 Join order,Join algorithms,Filtering order,Aggregation strategies,Data movement,Parallel execution.
 ----------------------------------------------------------------------------------------------------------------------------------------------
 -------QQ.What kind of file formats does snwoflake suppots??
+Snowflake supports multiple file formats to load, store, query, and unload data.
+
+As a data engineer, we should know
+1)Structured data - Data organized into rows and columns with a defined structure.Example: Customer ID, Name, City, Salary.
+CSV, TSV, Delimited text
+
+2)Semi-Structured data - Data has some organization but does not necessarily follow a fixed relational schema.Example: API responses, application logs, nested customer records.
+JSON, Avro, Parquet, ORC, XML
+
+3)Unstructured data - Data without a predefined tabular structure.Example: Invoices, scanned documents, photographs, recordings.
+PDF, Images, Audio, Video
+
+CSV and other delimited formats are commonly used for traditional ETL pipelines.
+
+snowflake supports all file formats.But they differ in data loading and unloading.
+
+Which formats can Snowflake load and unload?
+load - CSV,JSON, Avro, Parquet, ORC, XML
+unload - CSV,JSON,Parquet
+Cant unload - Avro, ORC,XML
+
+------------------------------------------------------------------------------------------------------
+----QQ.How can unloading can be done and why Avro, Orc, xml cant be unloaded?
+Snowflake uses the COPY INTO <location> command for unloading.
+Suppose you have this table:CUSTOMER table
+
+The general syntax is :
+COPY INTO @stage_name/folder/
+FROM table_name
+FILE_FORMAT = (TYPE = CSV);
+
+Here:
+COPY INTO tells Snowflake to export data.
+@stage_name identifies the destination stage.
+FROM specifies the source table or query.
+FILE_FORMAT specifies the output format.
+
+Snowflake can unload data into:
+Internal stages.Amazon S3.Azure Blob Storage / ADLS.Google Cloud Storage.
+
+Umnloading different file formats?? - for every different file format create a file format first and copy into respective stage.Also, if there is no exosting stage create it.
+CREATE OR REPLACE STAGE MY_STAGE;
+
+--csv  file format creation and unloading the table
+CREATE OR REPLACE FILE FORMAT CSV_FORMAT
+TYPE = CSV
+FIELD_DELIMITER = ','
+SKIP_HEADER = 0;
+
+COPY INTO @MY_STAGE/CUSTOMER/
+FROM CUSTOMER
+FILE_FORMAT = (FORMAT_NAME = 'CSV_FORMAT')
+HEADER = TRUE;
+
+---Json
+CREATE OR REPLACE FILE FORMAT JSON_FORMAT
+TYPE = JSON;
+
+COPY INTO @MY_STAGE/JSON_OUTPUT/
+FROM (
+    SELECT OBJECT_CONSTRUCT(
+        'ID', ID,
+        'NAME', NAME,
+        'CITY', CITY
+    )
+    FROM CUSTOMER
+)
+FILE_FORMAT = (FORMAT_NAME = 'JSON_FORMAT');
+
+Output:
+{"ID":101,"NAME":"John","CITY":"Bangalore"}
+{"ID":102,"NAME":"David","CITY":"Chennai"}
+{"ID":103,"NAME":"Smith","CITY":"Hyderabad"}
+
+----Parquet is especially useful when exporting large datasets to a data lake.
+CREATE OR REPLACE FILE FORMAT PARQUET_FORMAT
+TYPE = PARQUET;
+
+COPY INTO @MY_STAGE/PARQUET_OUTPUT/
+FROM CUSTOMER
+FILE_FORMAT = (FORMAT_NAME = 'PARQUET_FORMAT');
+
+Why use Parquet?
+Columnar storage.
+Efficient compression.
+Faster analytical reads when consumers need only selected columns.
+Widely supported by Spark, Databricks and data lake technologies.
+
+"Why does Snowflake support loading Avro, ORC and XML but not unloading them?"
+You can answer:
+
+"Snowflake supports several file formats for data ingestion, including CSV, JSON, Parquet, Avro, ORC and XML. However, its native COPY INTO location command supports unloading only CSV, JSON and Parquet.
+This is a limitation of Snowflake's native unloading functionality, not an inability to understand Avro, ORC or XML. If we need those formats as output, 
+we can unload data into Parquet or another supported format and use external tools such as Apache Spark or Python to convert it."
+
 
 
 ----------------------------------------------------------------------------------------------------------------------------------------------------------
@@ -542,7 +743,30 @@ This metadata helps the optimizer determine which data needs to be scanned.
 For example, if a micro-partition's metadata indicates that it cannot contain the requested date, Snowflake can skip it.
 ---------------------------------------------------------------------------------------------------------------------------------------------
 ----QQ. What is the cluster control software used for shared disk architecture , if so, what is that software in snowflake being used??
+In traditional Shared-Disk architecture, a cluster control software is required to coordinate multiple compute nodes accessing the same shared storage.
+For example:
+Oracle RAC uses Oracle Clusterware.
+IBM Db2 pureScale uses cluster caching facilities and cluster services.
 
+But what about Snowflake?
+snowflake does not have a traditional customer-managed cluster control software equivalent to Oracle Clusterware.
+Instead, Snowflake handles coordination through its proprietary Cloud Services layer, also called Global Services (GS).
+
+What does Cloud Services do?
+Think of Cloud Services as the brain of Snowflake.
+
+It handles:
+Metadata management: Tracks database objects, tables, and micro-partitions.
+Query optimization: Determines how queries should execute.
+Transaction management: Coordinates transactional operations.
+Access control: Manages authentication and permissions.
+Query dispatch: Sends execution work to appropriate compute resources.
+Infrastructure management: Coordinates provisioning and management of compute resources.
+
+Snowflake has publicly documented its use of """""FoundationDB (FDB)"""" as a distributed key-value store for its metadata backbone. 
+Internal distributed metadata infrastructure component, not the entire cluster manager.
+
+Also, Snowflake has documented its internal """""GS Cluster Manager"""", which manages the lifecycle and orchestration of Global Services clusters. 
 ----------------------------------------------------------------------------------------------------------------------------------------
 ----QQ. Does datawarehouse supports ACID properties??
 Yes
@@ -1103,7 +1327,72 @@ Table metadata                Table name, type
 Column metadata               Column names
 ------------------------------------------------------------------------------------------------------------------------------
 ------QQ. How to check query plan in snowflake which is like Explain or Explain analyze???
+Snowflake provides two main ways to examine query execution plans, similar to EXPLAIN and EXPLAIN ANALYZE in PostgreSQL.
+
+The important difference is:
+EXPLAIN → Shows the estimated/logical execution plan before running the query.
+Query Profile → Shows what actually happened when the query executed, including runtime statistics.
+
+Snowflake does not have a direct EXPLAIN ANALYZE SQL command equivalent to PostgreSQL. Its Query Profile is the primary equivalent for actual execution analysis.
+
+1. EXPLAIN – Before query execution
+Suppose you have two tables:
+CUSTOMER
+ORDERS
+You want to join them.
+
+EXPLAIN
+SELECT
+    C.CUSTOMER_ID,
+    C.CUSTOMER_NAME,
+    O.ORDER_AMOUNT
+FROM CUSTOMER C
+JOIN ORDERS O
+    ON C.CUSTOMER_ID = O.CUSTOMER_ID;
+
+Snowflake generates the logical execution plan without executing the SELECT query.
+You can also specify the output format:
+
+EXPLAIN USING TABULAR SELECT * FROM CUSTOMER;
+
+EXPLAIN USING JSON SELECT * FROM CUSTOMER;
+
+EXPLAIN USING TEXT SELECT * FROM CUSTOMER;
+
+Important: EXPLAIN does not execute the query. It also does not consume virtual warehouse compute credits, although compilation consumes Cloud Services resources.
+
+2. Query Profile – After query execution
+This is the most important feature for performance tuning.
+Execute your query:
+SELECT
+    C.CUSTOMER_ID,
+    C.CUSTOMER_NAME,
+    O.ORDER_AMOUNT
+FROM CUSTOMER C
+JOIN ORDERS O
+    ON C.CUSTOMER_ID = O.CUSTOMER_ID;
+
+After execution:
+Open Snowsight.
+Navigate to Monitoring → Query History.
+Select your executed query.
+Open the Query Profile tab.
+
+---Can we get actual execution statistics using SQL?
+Yes! Snowflake provides a particularly useful function:
+GET_QUERY_OPERATOR_STATS()
+It returns operator-level execution statistics for a completed query.
+
+SELECT *
+FROM TABLE(
+    GET_QUERY_OPERATOR_STATS(
+        '01c94746-0015-2f4f-0005-82e6000c3262'
+    )
+);
+-----------------------------------------------------------------------------------------------------------------------
 -----QQ. Does datawarehouse have indexing?
+
+----------------------------------------------------------------------------------------------------------------------------
 -----QQ.Secure data sharing and sql queries on it??
 This is another major reason organizations choose Snowflake.
 Traditional Approach - Suppose Company A wants to share data with Company B.
