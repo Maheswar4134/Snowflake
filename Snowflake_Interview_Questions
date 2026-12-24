@@ -1493,9 +1493,141 @@ BigQuery Analytics Hub and other cloud services also support data sharing. Snowf
 integrated sharing model and marketplace ecosystem.
 -------------------------------------------------------------------------------------------------------------------------------------------------------------
 3)what is snowpark ??
+Snowpark is Snowflake's programming framework that allows developers and data engineers to use Python, Java, or Scala to build scalable data processing applications directly within Snowflake.
+Snowpark is a developer framework provided by Snowflake that allows you to write and execute data processing code directly inside the Snowflake platform using programming 
+languages such as Python, Java, and Scala.
 
+In simple terms:
+Snowpark lets you use Python, Java, or Scala to process and transform large amounts of data inside Snowflake without moving the data outside Snowflake.
+
+1. Why do we need Snowpark?
+Traditionally, when working with data:
+Extract data from a database.
+Load it into a Python environment.
+Perform transformations using Pandas or other libraries.
+Send the processed data back to the database.
+This can be inefficient when working with huge datasets.
+Snowpark solves this by allowing you to execute data transformations within Snowflake itself.
+
+2. How Snowpark works
+For example:
+Your data is stored in Snowflake.
+You write Python code using Snowpark.
+Snowpark converts supported operations into SQL.
+Snowflake executes those operations using its compute engine.
+You get the results back.
+
+3.Simple Snowpark Python example
+Suppose you have an EMPLOYEES table.
+Using Snowpark:
+
+from snowflake.snowpark import Session
+from snowflake.snowpark.functions import col
+# Create Snowpark session
+session = Session.builder.configs(
+    connection_parameters
+).create()
+
+# Read table
+df = session.table("EMPLOYEES")
+# Filter employees
+result = df.filter(col("SALARY") > 50000)
+# Display results
+result.show()
+
+This filters employees whose salary is greater than 50,000.
+Notice that we are writing Python code, but the processing happens inside Snowflake.
+
+5. Where is Snowpark used?
+ETL pipelines: Extract, transform, and load data.
+Data engineering: Build data transformation workflows.
+Machine learning: Develop and run ML workloads.
+Data analytics: Process large datasets.
+Stored procedures: Execute Python logic inside Snowflake.
+
+6. Snowpark vs Snowflake SQL
+An important distinction:
+Snowflake SQL: You write SQL queries to manipulate data.
+Snowpark: You write code in Python, Java, or Scala to manipulate data using a DataFrame API.
+Both can leverage Snowflake's processing engine.
+
+7. What should you learn in Snowpark?
+If you're planning to learn Snowpark for data engineering, follow this order:
+Snowflake fundamentals.
+Python fundamentals.
+Snowpark DataFrames.
+DataFrame transformations and actions.
+Joins, aggregations, and filtering.
+Snowpark stored procedures.
+Snowpark UDFs (User Defined Functions).
+Building end-to-end ETL pipelines.
 -----------------------------------------------------------------------------------------------------------------------------
 4)How many ways of loading data into snowflake , list them?
+
+------------------------------------------------------------------------------------------------
+----QQ.Ways of You can perform SQL operations in Snowflake 
+1. Using Snowpark DataFrames
+You can perform SELECT, WHERE, JOIN, GROUP BY, and other operations directly using Python.
+Example:
+from snowflake.snowpark.functions import col
+df = session.table("EMPLOYEES")
+# SELECT
+result = df.select("EMP_ID", "NAME", "SALARY")
+# WHERE
+result = df.filter(col("SALARY") > 50000)
+# Display results
+result.show()
+
+Here, you are writing Python code, and Snowpark translates supported DataFrame operations into SQL for execution in Snowflake.
+
+2. Using session.sql()
+# SELECT
+df = session.sql("""
+    SELECT *
+    FROM EMPLOYEES
+    WHERE SALARY > 50000
+""")
+df.show()
+
+You can also execute INSERT, UPDATE, DELETE and other SQL statements.
+# INSERT
+session.sql("""
+    INSERT INTO EMPLOYEES
+    VALUES (105, 'John', 'IT', 60000)
+""").collect()
+
+# UPDATE
+session.sql("""
+    UPDATE EMPLOYEES
+    SET SALARY = 70000
+    WHERE EMP_ID = 105
+""").collect()
+
+# DELETE
+session.sql("""
+    DELETE FROM EMPLOYEES
+    WHERE EMP_ID = 105
+""").collect()
+
+For DML statements, calling .collect() executes the statement.
+
+3. Using Snowflake SQL directly
+You can execute SQL directly in Snowsight worksheets without Python or stored procedures.
+SELECT * FROM EMPLOYEES;
+
+UPDATE EMPLOYEES
+SET SALARY = 80000
+WHERE EMP_ID = 101;
+
+DELETE FROM EMPLOYEES
+WHERE EMP_ID = 102;
+
+Without stored procedures:
+You can execute SQL queries, perform CRUD operations, transform data, join tables and build ETL pipelines.
+
+With stored procedures:
+You can package multiple operations into reusable logic that can be called and automated within Snowflake.
+-----------------------------------------------------------------------------------------------
 5)How to cretae a database??
 6)datatypes in snowflake??? and categories??
 7)Table loading methods in snowflake 
