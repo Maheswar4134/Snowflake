@@ -2785,21 +2785,270 @@ AS
 CALL MY_PROCEDURE();
 -----------------------------------------------------------------------------------------------------------------------------------------------------------------------
 31)what is Fail safe, clustering,Time travle, Zero copy cloning??
+A. Fail-safe
+Fail-safe is a Snowflake data protection feature that provides an additional 7-day recovery period after the Time Travel retention period expires.
+
+Important points:
+It is automatically managed by Snowflake.
+It is not configurable.
+It is intended for disaster recovery.
+Users cannot directly query Fail-safe data.
+Recovery requires contacting Snowflake Support.
+Recovery is best-effort and can take several hours or days.
+
+Example:
+Suppose someone accidentally deletes a table and its Time Travel retention period has expired.
+The data might still be recoverable through Fail-safe by raising a Snowflake Support request.
+
+B. Clustering
+Snowflake uses micro-partitions to store table data.
+Clustering determines how data is organized across these micro-partitions.
+When data is very large and queries frequently filter on certain columns, clustering can improve query performance by reducing the number of micro-partitions scanned.
+
+Example:
+Suppose you have an ORDERS table containing 500 million records.
+Most queries filter by ORDER_DATE.
+You can define a clustering key:
+
+ALTER TABLE ORDERS
+CLUSTER BY (ORDER_DATE);
+
+Check clustering information:
+SELECT SYSTEM$CLUSTERING_INFORMATION(
+    'ORDERS',
+    '(ORDER_DATE)'
+);
+
+Use cases:
+Large fact tables.
+Frequently filtered columns.
+Date-based reporting.
+Large analytical workloads.
+Important: Clustering is not mandatory for every table. It is most useful when the table is large and clustering provides a meaningful reduction in scanning.
+
+C. Time Travel
+Time Travel allows you to access historical data within the configured retention period.
+Use cases:
+Recover accidentally deleted records.
+Restore dropped tables.
+Compare historical data.
+Investigate incorrect updates.
+Create historical clones.
+
+Example 1: Query historical data.
+SELECT *
+FROM EMPLOYEE
+AT (OFFSET => -3600);
+This retrieves data as it existed approximately one hour earlier.
+
+Example 2: Query using a timestamp.
+SELECT *
+FROM EMPLOYEE
+AT (
+    TIMESTAMP => '2026-12-24 10:00:00'::TIMESTAMP
+);
+
+Example 3: Restore a dropped table.
+UNDROP TABLE EMPLOYEE;
+
+Example 4: Clone historical data.
+CREATE TABLE EMPLOYEE_BACKUP
+CLONE EMPLOYEE
+AT (OFFSET => -3600);
+
+Retention period: Standard retention is generally 1 day for transient and temporary tables, and 1 day by default for permanent tables. 
+Permanent tables can have longer retention, up to 90 days depending on edition and configuration.
+
+D. Zero-Copy Cloning
+Zero-Copy Cloning allows you to create an instant copy of a database, schema or table without initially duplicating the underlying physical data.
+Snowflake uses shared micro-partitions.
+When changes are made to either the original or cloned object, Snowflake stores the changed data separately.
+
+Example 1: Clone a table.
+CREATE TABLE EMPLOYEE_DEV
+CLONE EMPLOYEE_PROD;
+
+Example 2: Clone a schema.CREATE SCHEMA DEV_SCHEMA
+CLONE PROD_SCHEMA;
+
+Example 3: Clone a database.
+CREATE DATABASE DEV_DB
+CLONE PROD_DB;
+
+Real-time use cases:
+Production-to-development environments.
+Testing ETL pipelines.
+Creating backups.
+Testing schema changes.
+Data science experimentation.
+
+Difference between all four
+Feature             Main purpose
+Fail-safe    Disaster recovery
+Clustering   Query performance optimization
+Time Travel  Historical data access and recovery
+Zero-Copy Cloning  Instant independent logical copies
+--------------------------------------------------------------------------------------
 32)What does Snowflake use to store metadata? - System Tables,Information Schema,MetaStore,Catalog??
-33)Which Snowflake feature allows sharing data without copying?- External Tables,Zero-Copy Cloning,Secure Data Sharing,Materialized Views??
-34).What is the default file format in Snowflake for unloading data? - csv,json, orc, parquet??
-35)Which Snowflake feature allows cloning of databases instantly? - Fail-safe,Data Replication,Zero-Copy Cloning,Time Travel
+Options:
+System Tables
+Information Schema
+MetaStore
+Catalog
+
+Snowflake manages metadata through its Cloud Services layer.
+Metadata includes:
+Database information.
+Schema information.
+Table definitions.
+Column names and data types.
+User and role information.
+Query history.
+Object permissions.
+Warehouse information.
+
+Where can we access metadata?
+1. Information Schema
+Information Schema provides metadata views and table functions.
+SELECT *
+FROM INFORMATION_SCHEMA.TABLES;
+
+Get column information:SELECT *
+FROM INFORMATION_SCHEMA.COLUMNS;
+
+Get table details:SELECT *
+FROM INFORMATION_SCHEMA.TABLES
+WHERE TABLE_NAME = 'EMPLOYEE';
+
+2. Account Usage
+Provides account-level historical metadata and usage information.
+SELECT *
+FROM SNOWFLAKE.ACCOUNT_USAGE.QUERY_HISTORY;
+
+3. SHOW commands
+SHOW DATABASES;
+SHOW SCHEMAS;
+SHOW TABLES;
+SHOW WAREHOUSES;
+SHOW USERS;
+
+4. Organization Usage
+Provides organization-level usage information where available.
+-------------------------------------------------------------------------------------------------------------
+33)Which Snowflake feature allows sharing data without copying?-Secure Data Sharing??
+What is Secure Data Sharing?
+Secure Data Sharing allows one Snowflake account to share live data with another Snowflake account without physically copying the shared data.
+There are two parties:
+Data Provider – Shares data.
+Data Consumer – Consumes shared data.
+
+Example
+Provider creates a share:
+CREATE SHARE CUSTOMER_SHARE;
+
+Grant database usage:
+GRANT USAGE ON DATABASE SALES_DB
+TO SHARE CUSTOMER_SHARE;
+
+Grant schema usage:
+GRANT USAGE ON SCHEMA SALES_DB.PUBLIC
+TO SHARE CUSTOMER_SHARE;
+
+Grant table access:
+GRANT SELECT ON TABLE SALES_DB.PUBLIC.CUSTOMER
+TO SHARE CUSTOMER_SHARE;
+
+Consumer creates a database from the share:
+CREATE DATABASE SHARED_CUSTOMER_DB
+FROM SHARE PROVIDER_ACCOUNT.CUSTOMER_SHARE;
+
+Use cases:
+Sharing data with business partners.
+Sharing data
+---------------------------------------------------------------------------------------------------
+34).What is the default file format in Snowflake for loading and unloading data? - csv,json, orc, parquet??
+CSV is the default file format in Snowflake for unloading data.
+Snowflake uses CSV (also called TYPE = CSV) by default when unloading data using the COPY INTO <location> command.
+-------------------------------------------------------------------------------------------------------------------
+35)Which Snowflake feature allows cloning of databases instantly? - Fail-safe,Data Replication,Zero-Copy Cloning,Time Travel --- already answered
 ----------------------------------------------------------------------------------------------------------------------
 36)What is the smallest compute resource in Snowflake? and what are the hierarchy of compute resources?
+X-Small (XS) is the smallest virtual warehouse size in Snowflake.
+-------------------------------------------------------------------------------------
 37)Which Snowflake feature separates storage and compute?
-38)Which Snowflake stage is used to store files internally? - internal stage and types pf stages ??
+ Snowflake's Multi-Cluster Shared Data Architecture.
+
+Snowflake separates:
+Storage layer: Stores data centrally.
+Compute layer: Virtual warehouses process queries.
+Cloud services layer: Handles authentication, metadata, query optimization, and infrastructure management.
+
+Storage and compute scale independently in Snowflake. Multiple virtual warehouses can access the same centralized data without duplicating it.
+-----------------------------------------------------------------------------------------------------------------------
+38)Which Snowflake stage is used to store files internally? - internal stage and types pf stages ?? --Answered
+-----------------------------------------------------------------------------------------------------------------------
 39)Which role is the default for new Snowflake users? -PUBLIC and what are different snowflake roles??
-40)Which Snowflake feature provides 7 days of protection against data loss? - fail safe
-41)Which Snowflake object contains schemas? - Database
+Every Snowflake user is automatically assigned the PUBLIC role.
+--------------------------------------
+40)Which Snowflake feature provides 7 days of protection against data loss?
+Time Travel (up to 7 days for standard Snowflake editions).
+----------------------------------------------------
+41)Which Snowflake object contains schemas?
+ A database contains schemas, and schemas contain database objects.
+ -----------------------------------------------------------------------------------
 42)Which Snowflake view stores query history? - QUERY_HISTORY and what are different types of query history??
+ QUERY_HISTORY
+Snowflake provides query history information through the QUERY_HISTORY view in the SNOWFLAKE.ACCOUNT_USAGE schema.
+
+SELECT *
+FROM SNOWFLAKE.ACCOUNT_USAGE.QUERY_HISTORY
+ORDER BY START_TIME DESC;
+
+Different types of Query History
+Snowflake provides these commonly used query history table functions:
+
+Function                    Purpose
+QUERY_HISTORY              Retrieves query history for the account.
+QUERY_HISTORY_BY_SESSION   Retrieves queries executed in a particular session.
+QUERY_HISTORY_BY_USER      Retrieves queries executed by a particular user.
+QUERY_HISTORY_BY_WAREHOUSE Retrieves queries executed using a particular warehouse.
+
+Example using Information Schema:
+SELECT *
+FROM TABLE(INFORMATION_SCHEMA.QUERY_HISTORY())
+ORDER BY START_TIME DESC;
+
+Important difference for interviews
+Query history               source                   Retention              Data latency
+Information Schema table    function                 7 days                 Near real-time
+ACCOUNT_USAGE.QUERY_HISTORY view                     365 days                Up to 45 minutes
+---------------------------------------------------------------------------------------------------------------
 43)Which file formats does Snowflake support for loading data? - CSV, JSON, Avro, ORC, Parquet, XML
-44)Which Snowflake role has the highest level of privileges? - Accountadmin and who will be having that??
-45)Which Snowflake function retrieves the current user? - CURRENT_USER and what  are the different types of users lets say SESSION_USER(),SYSTEM_USER(),USER_NAME()
+Answered
+----------------------------------------------------------------------------------------------------------
+44)Which Snowflake role has the highest level of privileges?
+ACCOUNTADMIN is the highest-level standard system-defined role in Snowflake.
+
+Hierarchy --> ORGADMIN - ACCOUNTADMIN- SECURITYADMIN - USERADMIN - SYSADMIN - PUBLIC
+
+ACCOUNTADMIN combines the capabilities of SYSADMIN and SECURITYADMIN.
+ACCOUNTADMIN should be assigned only to trusted administrators.
+ORGADMIN has organization-level privileges, but ACCOUNTADMIN is the highest standard account-level role.
+----------------------------------------------------------------------------------------------------
+45)Which Snowflake function retrieves the current user? - CURRENT_USER 
+what  are the different types of users lets say SESSION_USER(),SYSTEM_USER(),USER_NAME()
+SELECT CURRENT_USER();  --Returns the username of the user associated with the current session.
+
+Different Snowflake user-related functions
+Function                     Purpose
+CURRENT_USER()              Returns the current logged-in Snowflake user.
+CURRENT_ROLE()              Returns the current active role.
+CURRENT_SESSION()           Returns the current session ID.
+CURRENT_WAREHOUSE()         Returns the current warehouse.
+CURRENT_DATABASE()          Returns the current database.
+CURRENT_SCHEMA()            Returns the current schema.
+CURRENT_ACCOUNT()           Returns the current account identifier.
+CURRENT_SECONDARY_ROLES()   Returns the active secondary roles.
 -------------------------------------------------------------------------------------------------------------------------------------------------
 46)Which Snowflake object defines compute resources? - Warehouse
 47)configuration b/w snowflake and gcp/aws/azure??
