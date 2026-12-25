@@ -2052,13 +2052,442 @@ ON_ERROR=CONTINUE;
 17)what are AI agents used in snowflake which is like genie used in databricks??
 ---------------------------------------------------------------------------------
 18)what is stage and what are types explain detail?
+1. What is a Stage?
+A Stage in Snowflake is a temporary or persistent storage location used to store data files before loading them into Snowflake tables or after unloading data from Snowflake tables.
+In simple terms, a Stage acts as a landing area between your source files and Snowflake tables.
+A Stage acts as an intermediate storage location where Snowflake can access files before loading them into tables.
+For example, suppose you receive an employee CSV file from an external application.
+employee.csv
+You cannot directly use the local file in a Snowflake SQL query. First, you upload the file to a Snowflake Stage and then load the data into a table using COPY INTO.
+
+2. What are the types of Stages in Snowflake?
+Snowflake stages are broadly classified into two categories: Internal and External
+
+A))Internal stage : Files stored inside Snowflake-managed storage.Internal Stage has three types:
+----User Stage
+Definition: Every Snowflake user automatically gets a personal stage to store data files.
+For example:
+User A has their own stage.
+User B has their own stage.
+User A can upload files into their stage and load them into multiple tables.
+How to access a User Stage?
+Use @~.
+
+LIST @~;   --This displays the files available in your user stage.
+Upload a file: PUT file://C:/data/employee.csv @~;
+Load the file into a table: COPY INTO EMPLOYEE
+FROM @~
+FILE_FORMAT = (TYPE = CSV SKIP_HEADER = 1);
+
+Important points:
+Automatically created for every user.
+Intended for individual user file management.
+Can be used to load data into multiple tables.
+Cannot be altered or dropped.
+Does not support defining file format options directly on the stage.
+
+Real-time example: Suppose a data engineer wants to upload a CSV file and load it into an employee table. They can use their personal User Stage.
+
+----Table Stage
+Definition: Every Snowflake table automatically gets its own stage.
+For example, if you create:CREATE TABLE EMPLOYEE (
+    ID INT,
+    NAME VARCHAR(100),
+    SALARY NUMBER
+);
+
+Snowflake automatically provides a stage associated with that table.
+How to access a Table Stage?
+Use @%TABLE_NAME;
+LIST @%EMPLOYEE;
+Upload a file: PUT file://C:/data/employee.csv @%EMPLOYEE;
+Load data into the table:
+
+Important points:
+Automatically created for every supported table.
+Associated with only one table.
+Multiple users can work with the stage if they have the necessary table ownership/access.
+Cannot be altered or dropped independently.
+The table owner is required for stage operations.
+
+Real-time example: Suppose you have an employee table and want to upload employee CSV files specifically for that table. You can use its Table Stage.
+
+----Named Internal Stage
+Definition: A Named Internal Stage is a stage that you manually create using SQL.
+Unlike User and Table Stages, it is a separate database object.
+
+Create a Named Internal Stage:
+CREATE OR REPLACE STAGE
+EMPLOYEE_STAGE;
+
+Check the stage:SHOW STAGES;
+Upload a file: PUT file://C:/data/employee.csv
+@EMPLOYEE_STAGE;
+
+Check uploaded files: LIST @EMPLOYEE_STAGE;
+
+Load the file into a table:COPY INTO EMPLOYEE
+FROM @EMPLOYEE_STAGE
+FILE_FORMAT = (TYPE = CSV SKIP_HEADER = 1);
+
+Important points:
+Created manually by users.
+Can be used to load data into multiple tables.
+Multiple users can access it with appropriate privileges.
+Supports access control using GRANT and REVOKE.
+Can be altered and dropped.
+Can have a file format associated with it.
+
+Real-time example: Suppose an organization receives employee, customer and sales files daily. Instead of creating separate stages for each user, 
+it can create a common Named Internal Stage and use it for multiple target tables.
+
+2)External Stage
+Definition: An External Stage is a Snowflake object that points to files stored outside Snowflake, in external cloud storage
+
+Suppose your organization stores files in this S3 location: s3://company-data/employee/
+
+You can create an External Stage in Snowflake.
+CREATE OR REPLACE STAGE EMPLOYEE_EXT_STAGE
+URL = 's3://company-data/employee/'
+STORAGE_INTEGRATION = MY_S3_INTEGRATION
+FILE_FORMAT = (TYPE = CSV SKIP_HEADER = 1);
+
+Here:
+EMPLOYEE_EXT_STAGE = Stage name.
+URL = Location of the S3 bucket/folder.
+STORAGE_INTEGRATION = Secure connection to AWS.
+FILE_FORMAT = Specifies the file format.
+
+Check the files: LIST @EMPLOYEE_EXT_STAGE;
+
+Load data into a table:COPY INTO EMPLOYEE
+FROM @EMPLOYEE_EXT_STAGE;
+
+Important points:
+Files remain in external cloud storage.
+Snowflake maintains a reference to the external location.
+Supports S3, Azure and Google Cloud Storage.
+Requires appropriate cloud permissions and integration.
+Useful for enterprise data pipelines.
+
+Frequently asked interview questions
+Q1. What is the difference between a Stage and a Table?
+Stage stores files.
+Table stores structured data in rows and columns.
+
+Q2. Can we load data directly from an S3 bucket into Snowflake?
+Yes. We create an External Stage pointing to the S3 bucket and use COPY INTO.
+Q3. What is the difference between User Stage and Table Stage?
+User Stage belongs to an individual user and can be used for multiple target tables.
+Table Stage belongs to a specific table and is intended for loading into that table.
+
+Q4. Which Stage is best for production projects?
+Named Internal or External Stages, depending on where the source files are stored. They offer better control over permissions and reuse.
+
+Q5. Can we query data directly from a Stage without loading it into a table?
+Yes! Snowflake supports querying staged files using SELECT with the $1, $2 column notation.
+
+SELECT
+    $1 AS EMPLOYEE_ID,
+    $2 AS EMPLOYEE_NAME,
+    $3 AS SALARY
+FROM @EMPLOYEE_STAGE
+(FILE_FORMAT => 'MY_CSV_FORMAT');
+
+----------------------------------------------------------------------------------
 19)why is concept of stage is needed ??what is its significance??
+1. Intermediate storage for data loading
+2. Supports different file formats
+3. Supports bulk data loading
+4. Supports external cloud storage integration
+5. Supports data unloading (exporting)
+6. Supports secure file management 
+   eg: GRANT USAGE ON STAGE EMPLOYEE_STAGE
+TO ROLE DATA_ENGINEER;
+-------------------------------------------------------------------------
 20)what is snowpipe and explain it in detail??what is its use , significance etc
+Snowpipe is Snowflake's continuous data ingestion service that automatically loads data from files in a Stage into Snowflake tables as soon as new files become available.
+In simple terms:
+A source application generates files.
+Files are uploaded to cloud storage such as AWS S3.
+Snowpipe detects notifications about new files.
+Snowpipe automatically loads those files into Snowflake tables.
+You don't need to manually execute COPY INTO every time a new file arrives.
+
+2. Why do we need Snowpipe?
+Let's understand the problem Snowpipe solves.
+Suppose your company receives 100 files throughout the day.
+You have two approaches.
+
+Approach 1: Traditional batch loading
+A Data Engineer schedules a SQL command to run every hour.
+
+Problems:
+Data may wait until the next scheduled execution.
+You need to manage the scheduling process.
+Data freshness depends on the batch interval.
+
+Approach 2: Snowpipe
+Snowpipe automatically loads new files when they arrive in the configured cloud storage location.
+Benefits:
+Automated ingestion.
+No need to manually execute COPY INTO for each new file.
+Near-real-time data availability.
+Reduced operational effort.
+
+Important: Snowpipe is near-real-time, not guaranteed real-time. There can be a delay between file arrival and data availability in the target table.
+
+3. How does Snowpipe work internally?
+This is particularly important for interviews.
+Snowpipe works through a combination of:
+Stage
+Pipe
+COPY INTO command
+Cloud event notifications
+Snowflake-managed serverless compute
+
+Let's understand each component.
+
+Step 1: Source file arrives
+Your application uploads a new file to AWS S3.
+
+Step 2: Cloud notification is generated
+AWS detects that a new file has arrived and sends an event notification through its messaging service, commonly Amazon SQS.
+The notification contains information about the file, such as its path. It does not contain the actual file data.
+
+Step 3: Snowpipe receives the notification
+Snowpipe receives the event notification and identifies which pipe is configured to monitor that file location.
+
+Step 4: File enters the ingestion queue
+Snowpipe adds the new file to its ingestion queue.
+
+Step 5: COPY INTO executes automatically
+Snowflake-managed compute executes the COPY INTO statement defined inside the pipe.
+
+Step 6: Data gets loaded
+The data is loaded into the target Snowflake table.
+
+Step 7: Load metadata is maintained
+Snowflake tracks processed files to prevent the same file from being loaded repeatedly through the same pipe.
+
+4. What is a Pipe in Snowflake?
+A Pipe is a Snowflake database object that contains a COPY INTO statement.
+Think of it this way:
+Stage = Where files are located.
+Pipe = Defines what to load and where to load it.
+Snowpipe = The managed service that processes the files automatically.
+
+For example:
+Let's understand this SQL:
+SQL component                         Meaning
+CREATE PIPE                          Creates a Snowpipe object
+SALES_PIPE                           Name of the pipe
+AUTO_INGEST = TRUE                   Enables automatic event-based loading
+COPY INTO SALES                     Target table
+FROM @SALES_EXT_STAGE               Source stage
+FILE_FORMAT                          Defines how the file is read
+
+Important: Creating a pipe alone is not sufficient for automatic ingestion. You must also configure the cloud storage event notifications and appropriate integrations and permissions
+
+5. Types / methods of Snowpipe
+There are two main ways to trigger file loading with Snowpipe.
+A. Snowpipe Auto-Ingest
+Most commonly used
+This method automatically detects new files through cloud event notifications.
+
+Example:
+Other supported integrations include:
+Azure Event Grid and Azure Storage Queue.
+Google Cloud Pub/Sub.
+You configure AUTO_INGEST = TRUE in the pipe.
+Use case: An e-commerce company continuously uploads sales files into S3 and wants Snowflake to load them automatically.
+
+B. Snowpipe REST API
+In this method, your application explicitly tells Snowpipe which staged files to load.
+The application:
+Uploads a file to a stage.
+Calls Snowpipe's REST API.
+Sends the file path to the pipe.
+Snowpipe queues and loads the file.
+You don't need cloud event notifications for this approach.
+Use case: A custom Python application uploads files and decides exactly when Snowpipe should process them.
+
+
+What is Snowpipe Streaming? Is it different from Snowpipe?
+This is a very important interview question because many people confuse these two concepts.
+Snowpipe and Snowpipe Streaming are different ingestion mechanisms.
+
+Snowpipe vs Snowpipe Streaming
+Snowpipe                                                   Snowpipe Streaming
+File-based ingestion                                       Row-based ingestion
+CSV / JSON / Parquet files                            Rows/events sent through APIs or SDKs             
+Typically within a minute after notification                Can achieve latency as low as 5 seconds
+
+Important limitations and things to remember
+Snowpipe is designed for near-real-time ingestion, not guaranteed instantaneous loading.
+Traditional Snowpipe requires files to be available in a Stage.
+It is not intended for large one-time historical data loads; bulk COPY INTO is generally more suitable.
+Snowpipe does not perform complex transformations such as joins and aggregations during ingestion.
+File load metadata is maintained for 14 days. Reusing the same file path and name after metadata expires can result in duplicate loading.
+Snowpipe's automatic ingestion requires proper cloud event notification configuration
+-------------------------------------------------------------------------------------------
 21)what are diffrent types of roles and user persmissions ? and as a developer what are the roles and permssions we require in snowflake??
+A. What is a role in Snowflake?
+A role is an object that controls what a user can access and what operations they can perform in Snowflake.
+Snowflake follows Role-Based Access Control (RBAC). Instead of assigning permissions directly to every user, we assign privileges to roles and then assign roles to users.
+
+B. Types of roles in Snowflake
+Snowflake provides the following main system-defined roles:
+Role                  Description
+ACCOUNTADMIN          Highest-level administrative role. Manages the Snowflake account.
+SECURITYADMIN         Manages users, roles, and security-related operations.
+SYSADMIN              Creates and manages databases, warehouses, schemas, and other objects.
+USERADMIN             Creates and manages users and roles.
+PUBLIC                Automatically granted to every user. Provides basic shared access.
+ORGADMIN              Manages organization-level settings and accounts.
+
+Snowflake also allows us to create custom roles based on project requirements.
+Examples:
+DEVELOPER_ROLE
+DATA_ENGINEER_ROLE
+ANALYST_ROLE
+ETL_ROLE
+READ_ONLY_ROLE
+PRODUCTION_SUPPORT_ROLE
+
+C. Types of permissions (privileges)
+Some commonly used Snowflake privileges are:
+Privilege        Purpose
+USAGE            Access a database, schema, or warehouse.
+CREATE TABLE     Create tables inside a schema.
+SELECT            Read data from tables and views.
+INSERT     Insert records into tables.
+UPDATE  Update existing records.
+DELETE   Delete records.
+TRUNCATE  Remove all records from a table.
+CREATE VIEW Create views inside a schema.
+CREATE STAGE   Create stages for loading and unloading data.
+CREATE PIPE   Create Snowpipe objects.
+OPERATE     Operate a warehouse, such as starting or stopping it.
+MONITOR    Monitor warehouse or object activity.
+OWNERSHIP   Full control over an object, including the ability to grant privileges.
+
+D. What roles and permissions do developers require?
+As a Snowflake developer or data engineer, we generally require:
+
+Role                 Required access
+Developer role       Create tables, views, and other development objects.
+Read-only role       SELECT access to source tables.
+ETL role             SELECT, INSERT, UPDATE, DELETE on target tables.
+Warehouse access role USAGE on the required warehouse.
+Database access role  USAGE on the required database and schema.
+Deployment role       Create or modify objects in the deployment environment.
+
+Practical example:
+Suppose we have a database called EMPLOYEE_DB, a schema called HR_SCHEMA, and a warehouse called COMPUTE_WH.
+We can create a developer role and grant permissions:
+
+-- Create a role
+CREATE ROLE DEVELOPER_ROLE;
+
+-- Database access
+GRANT USAGE ON DATABASE EMPLOYEE_DB
+TO ROLE DEVELOPER_ROLE;
+
+-- Schema access
+GRANT USAGE ON SCHEMA EMPLOYEE_DB.HR_SCHEMA
+TO ROLE DEVELOPER_ROLE;
+
+-- Warehouse access
+GRANT USAGE ON WAREHOUSE COMPUTE_WH
+TO ROLE DEVELOPER_ROLE;
+
+-- Create tables
+GRANT CREATE TABLE ON SCHEMA EMPLOYEE_DB.HR_SCHEMA
+TO ROLE DEVELOPER_ROLE;
+
+-- Read existing tables
+GRANT SELECT ON ALL TABLES IN SCHEMA EMPLOYEE_DB.HR_SCHEMA
+TO ROLE DEVELOPER_ROLE;
+
+-- Read future tables
+GRANT SELECT ON FUTURE TABLES IN SCHEMA EMPLOYEE_DB.HR_SCHEMA
+TO ROLE DEVELOPER_ROLE;
+
+Assign the role to a user:
+GRANT ROLE DEVELOPER_ROLE TO USER JOHN;
+Interview point: Developers generally work with custom roles rather than ACCOUNTADMIN. ACCOUNTADMIN should be restricted to account-level administration.
+------------------------------------------------------------------------------------------------------
 22)what are the types of schemas in snowflake database and define them and differentiate them??
+A. What is a schema?
+A schema is a logical container inside a database that stores and organizes database objects.
+A schema can contain:
+Tables
+Views
+Stored procedures
+Functions
+Stages
+File formats
+Sequences
+Streams and tasks
+
+B. Types of schemas in Snowflake
+There are three important schema configurations to understand:
+1. Permanent (Standard) Schema
+This is the default schema type.
+It remains until explicitly dropped.
+eg:CREATE SCHEMA HR_SCHEMA;
+
+2. Transient Schema
+Used for temporary or intermediate data that does not require the same recovery protection as permanent data.
+It remains until explicitly dropped.
+Objects created inside a transient schema are transient by definition.
+It does not have a Fail-safe period.
+Useful for staging and intermediate ETL workloads.
+eg:CREATE TRANSIENT SCHEMA STAGING_SCHEMA;
+
+3. Managed Access Schema
+Used for centralized access and permission management.
+eg:
+CREATE SCHEMA HR_SECURE_SCHEMA
+WITH MANAGED ACCESS;
+
+
+Snowflake also automatically creates two schemas when you create a normal database:
+PUBLIC – Default schema.
+INFORMATION_SCHEMA – Contains metadata about database objects.
+-------------------------------------------------------------------------------------------------------------------------
 23)How many schemas can we create for a snowflake database??
+Snowflake does not impose a hard limit on the number of schemas you can create within a database.
+You can create multiple schemas depending on your project requirements.
+
+SHOW SCHEMAS IN DATABASE EMPLOYEE_DB;
+-------------------------------------------------------------------------------------------
 24)what is the hierarchy in the snowflake catalog??
+Organization: Top-level container that manages an organization's Snowflake accounts.
+Account: Represents an individual Snowflake account where users work.
+Database: Logical container used to organize data.
+Schema: Container inside a database.
+Objects: Tables, views, stages, procedures, functions, etc.
+
+What is the fully qualified table name?
+A fully qualified table name contains three parts: DATABASE_NAME.SCHEMA_NAME.TABLE_NAME
+------------------------------------------------------------------------------------------------
 25)what are the default no of columns in a snowflake table?? and upto how many we can create??
+Snowflake does not have a predefined default number of columns for a table.
+The developer decides how many columns are required when creating the table.
+
+Maximum number of columns
+10,000 columns
+Snowflake supports up to 10,000 columns per table.
+
+--How to check the number of columns in a table?
+You can use the INFORMATION_SCHEMA.COLUMNS view.
+SELECT COUNT(*) AS TOTAL_COLUMNS
+FROM EMPLOYEE_DB.INFORMATION_SCHEMA.COLUMNS
+WHERE TABLE_SCHEMA = 'HR_SCHEMA'
+AND TABLE_NAME = 'EMPLOYEE_DETAILS';
+----------------------------------------------------------------------------------------------------
 26)what are tasks and types of tasks and usecases?? How mnay ways and different typoes to cretae tasks and dependency management between tasks??
 27)what is the medallion architeture and desribe in detail??
 28)Event driven snowpipe date failure scenario?? mention steps??
