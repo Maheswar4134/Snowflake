@@ -1797,26 +1797,88 @@ Examples: GEOGRAPHY, GEOMETRY.
 
 GEOGRAPHY      Represents locations on Earth using spherical geography
 GEOMETRY       Represents planar geometric objects
-----------------------------------------------------------------------
+
+CREATE OR REPLACE TABLE EMPLOYEE_ALL_DATATYPES (
+
+    -- 1. Numeric Data Types
+    EMP_ID NUMBER(10,0),
+    SALARY NUMBER(10,2),
+    BONUS DECIMAL(10,2),
+    COMMISSION NUMERIC(8,2),
+    AGE INT,
+    TOTAL_EXPERIENCE INTEGER,
+    EMP_CODE BIGINT,
+    PERFORMANCE_SCORE FLOAT,
+    RATING DOUBLE,
+    TARGET REAL,
+
+    -- 2. String Data Types
+    EMP_NAME VARCHAR(100),
+    DEPARTMENT STRING,
+    CITY TEXT,
+    COUNTRY CHAR(50),
+    DESIGNATION CHARACTER(100),
+
+    -- 3. Date and Time Data Types
+    JOINING_DATE DATE,
+    LOGIN_TIME TIME,
+    CREATED_AT TIMESTAMP_NTZ,
+    UPDATED_AT TIMESTAMP_LTZ,
+    LAST_LOGIN TIMESTAMP_TZ,
+
+    -- 4. Boolean Data Type
+    IS_ACTIVE BOOLEAN,
+
+    -- 5. Semi-structured Data Types
+    EMP_DETAILS VARIANT,
+    ADDRESS OBJECT,
+    SKILLS ARRAY,
+
+    -- 6. Geospatial Data Types
+    EMP_LOCATION GEOGRAPHY,
+    OFFICE_GEOMETRY GEOMETRY
+
+);
+
+--------------------------------------------------------------------------------------------------
 7)Table loading methods in snowflake 
-  Append (default)
+ Append (default)
  Data will be appended to the existing table with COPY INTO
  Replace
  All existing table rows will be removed with TRUNCATE and files will be loaded with COPY INTO
+
+ Append
+Overwrite
+Truncate
+Error if Exists
+Merge (Upsert)
+
+df = session.table("EMPLOYEE_SOURCE")
+
+# Append
+df.write.mode("append").save_as_table("EMPLOYEE_TARGET")
+
+# Overwrite
+df.write.mode("overwrite").save_as_table("EMPLOYEE_TARGET")
+
+# Error if exists
+df.write.mode("errorifexists").save_as_table("EMPLOYEE_TARGET")
+
+# Ignore if exists
+df.write.mode("ignore").save_as_table("EMPLOYEE_TARGET")
 --------------------------------------------------------------------------------------------------------
 8)What should happen if an error is encountered while loading a file?
   Do not load any data (default)
   ON_ERROR = ABORT_STATEMENT
   Only load valid data from the file
   ON_ERROR = CONTINUE
-  
+-----------------------------------------------------------------------------------------------
 9)If you want to load data into a Snowflake table, the virtual warehouse (COMPUTE_WH) generally needs to be in a running state.
 Snowflake supports two common data-loading approaches:
-
 COPY INTO: Uses a virtual warehouse for loading staged files.
 Snowflake UI Load Data: Also uses warehouse compute for the standard bulk-loading workflow.
- 
-10)what if we drop snoeflake tbale using sql drop statement? will only table dropped or also data also dropped??
+ ---------------------------------------------------------------------------------------------------------------
+10)what if we drop snowflake tbale using sql drop statement? will only table dropped or also data also dropped??
 When you execute a DROP TABLE statement in Snowflake, both the table structure and the data stored inside that table are dropped.
 
 However, there is an important concept called Time Travel in Snowflake that allows you to recover dropped tables.
@@ -1828,7 +1890,7 @@ All records stored in the table.
 The table from the current database schema.
 
 Important: The data is not immediately permanently deleted if it is still within the Snowflake Time Travel retention period.
-
+-------------------------------------------------------------------
 11) Can we recover a dropped table?
 Yes! Snowflake supports Time Travel.
 
@@ -1839,14 +1901,26 @@ You can recover it using: UNDROP TABLE EMPLOYEES;
 DROP vs TRUNCATE vs DELETE
 This is an important interview question.
 
-Operation  Table structure     Table data      Can recover using Time Travel?
+Operation  Table structure     Table data             Can recover using Time Travel?
 
-DROP       Removed             Removed         Yes, within retention period
-TRUNCATE   Retained            All rows removed Yes, within retention period
+DROP       Removed             Removed                Yes, within retention period
+TRUNCATE   Retained            All rows removed       Yes, within retention period
 DELETE     Retained            Selected rows removed  Yes, within retention period
 
+-----------------------------------------------------------------------------------------------------------------------------
 12)What is Snowflake Time Travel?
 Snowflake Time Travel allows you to access historical data and recover accidentally modified or dropped objects.
+Time Travel allows you to go back to a previous version of your Snowflake data without maintaining separate backup tables manually.
+
+For example, suppose your employee table contained 100 records yesterday. Today, someone accidentally deletes all 100 records.
+Using Time Travel, you can retrieve the data as it existed before the DELETE operation.
+
+You can query previous versions using:
+
+AT – Access data at a specified historical point.
+BEFORE – Access data immediately before a specified point.
+OFFSET – Access data relative to the current time.
+STATEMENT – Access data as it existed before or after a specific SQL statement, using its query ID.
 
 For standard Snowflake tables:
 Permanent tables generally have a default retention of 1 day.
@@ -1856,10 +1930,54 @@ Transient and temporary tables have different retention limitations.
 For example, you can recover a dropped table using: UNDROP TABLE EMPLOYEES;
 
 You can also inspect historical data using: 
+1: Recover accidentally deleted records
 SELECT *FROM EMPLOYEES AT (OFFSET => -60*5);
 
-13)PUT and COPY INTO?
+2: Recover incorrectly updated records
+SELECT *
+FROM EMPLOYEES
+AT(OFFSET => -60);
 
+ 3: Recover a dropped table
+UNDROP TABLE EMPLOYEES;
+
+4: Recover a table using TIMESTAMP
+SELECT *
+FROM EMPLOYEES
+AT(
+    TIMESTAMP =>
+    '2026-12-24 10:30:00 +05:30'::TIMESTAMP_TZ
+);
+
+5: Recover using BEFORE and STATEMENT
+SELECT *
+FROM EMPLOYEES
+BEFORE(
+    STATEMENT => 'YOUR_DELETE_QUERY_ID'
+);
+
+Time Travel using CLONE
+CREATE TABLE EMPLOYEES_BACKUP
+CLONE EMPLOYEES
+AT(OFFSET => -60);
+
+--QQ.what is the default retention period for time travel and what is the maximum  o of daya tht we can mention retention_time_in_days = while creating a table ???
+Time Travel retention period
+By default:
+Snowflake edition         Maximum retention
+Standard                      1 day
+Enterprise                  Up to 90 days for permanent tables
+Temporary and transient tables have a maximum retention of 1 day.
+
+You can check your table's retention setting:
+SHOW TABLES LIKE 'EMPLOYEES';
+(or)
+SHOW PARAMETERS LIKE 'DATA_RETENTION_TIME_IN_DAYS'
+IN TABLE EMPLOYEES;
+
+Time Travel: You can query and recover historical data within the retention period.
+Fail-safe: An additional 7-day recovery period for eligible permanent tables, managed by Snowflake. It is not directly queryable by users
+-----------------------------------------------------------------------------------------------------------------------------------------------
 14)This role cannot load data into CUSTOMER_DIMS. Learn more about required privileges and contact your account administrator. 
 this ois the rror whioe loading data inyo snoeflaee tbale
 
@@ -1872,7 +1990,6 @@ SELECT CURRENT_ROLE();
 SELECT CURRENT_WAREHOUSE();
 
 SELECT CURRENT_DATABASE(), CURRENT_SCHEMA();
-
 
 GRANT USAGE ON DATABASE GDS_DEV
 TO ROLE SYSADMIN;
@@ -1888,7 +2005,7 @@ GRANT USAGE ON WAREHOUSE COMPUTE_WH
 TO ROLE SYSADMIN;
 
 Now switch back:USE ROLE SYSADMIN;
-
+------------------------------------------------------------------------------------------------
 15) Explain this while loading dataa into table using UI?
 COPY INTO "GDS_DEV"."DIMS"."CUSTOMER_DIMS"
 FROM (
@@ -1929,9 +2046,11 @@ FILE_FORMAT = (
 )
 ON_ERROR=CONTINUE;
 -- For more details, see: https://docs.snowflake.com/en/sql-reference/sql/copy-into-table
-
-16)what are the types of tables in snowflake
-17)what are AI agents used in snowflake which is genie used in databricks??
+--------------------------------------------------------------------------------------
+16)what are the types of tables in snowflake--- Answered already
+--------------------------------------------------------------------------------
+17)what are AI agents used in snowflake which is like genie used in databricks??
+---------------------------------------------------------------------------------
 18)what is stage and what are types explain detail?
 19)why is concept of stage is needed ??what is its significance??
 20)what is snowpipe and explain it in detail??what is its use , significance etc
