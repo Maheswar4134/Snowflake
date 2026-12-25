@@ -3051,16 +3051,385 @@ CURRENT_ACCOUNT()           Returns the current account identifier.
 CURRENT_SECONDARY_ROLES()   Returns the active secondary roles.
 -------------------------------------------------------------------------------------------------------------------------------------------------
 46)Which Snowflake object defines compute resources? - Warehouse
+A Virtual Warehouse is a compute resource in Snowflake used to execute SQL queries, load data, and perform data transformations.
+A warehouse provides compute, not permanent data storage.
+
+What does a Virtual Warehouse do?
+Executes SQL queries.
+Performs data processing.
+Supports data loading using COPY INTO.
+Supports data unloading.
+Can be resized independently of storage.
+
+Example - 
+CREATE WAREHOUSE MY_WH
+WITH
+    WAREHOUSE_SIZE = 'XSMALL'
+    AUTO_SUSPEND = 60
+    AUTO_RESUME = TRUE
+    INITIALLY_SUSPENDED = TRUE;
+
+Useful commands:
+SHOW WAREHOUSES;
+
+ALTER WAREHOUSE MY_WH
+SET WAREHOUSE_SIZE = 'LARGE';
+
+ALTER WAREHOUSE MY_WH SUSPEND;
+
+ALTER WAREHOUSE MY_WH RESUME;
+--------------------------------------------------------------------------------------------------------------
 47)configuration b/w snowflake and gcp/aws/azure??
+Snowflake is a cloud data warehouse available on three major cloud providers:
+AWS
+Microsoft Azure
+Google Cloud Platform (GCP)
+
+Snowflake manages the underlying infrastructure, while customers configure integrations to connect their cloud storage and other services.
+Configuration between Snowflake and AWS
+For example, suppose your source data is stored in an AWS S3 bucket and you want to load it into Snowflake.
+
+Steps to configure AWS S3 with Snowflake
+Step 1: Create an S3 bucket - s3://my-company-data/raw/
+
+Step 2: Create an IAM role in AWS
+Create an IAM role that allows Snowflake to access the required S3 bucket.
+
+Step 3: Create a storage integration in Snowflake
+CREATE STORAGE INTEGRATION S3_INT
+TYPE = EXTERNAL_STAGE
+STORAGE_PROVIDER = S3
+ENABLED = TRUE
+STORAGE_AWS_ROLE_ARN =
+'arn:aws:iam::123456789012:role/snowflake_role'
+STORAGE_ALLOWED_LOCATIONS =
+('s3://my-company-data/raw/');
+
+Step 4: Retrieve Snowflake's IAM configuration - DESC INTEGRATION S3_INT;
+Use the returned AWS IAM user ARN and external ID to configure the trust relationship in AWS.
+
+Step 5: Create an external stage
+CREATE STAGE MY_S3_STAGE
+URL = 's3://my-company-data/raw/'
+STORAGE_INTEGRATION = S3_INT;
+
+Step 6: Load the data
+COPY INTO EMPLOYEE
+FROM @MY_S3_STAGE
+FILE_FORMAT = (TYPE = CSV SKIP_HEADER = 1);
+----------------------------------------------------------------------------------------------
 48)List down all the different views and define them and de-ifferentiate them in snowflake??
+1. Standard View
+A standard view is a logical representation of a SQL query.
+Does not store the query result physically.
+Executes the underlying query when accessed.
+Reflects changes in underlying tables.
+
+CREATE VIEW EMPLOYEE_VW AS
+SELECT EMP_ID, EMP_NAME, SALARY
+FROM EMPLOYEE
+WHERE SALARY > 30000;
+
+2. Secure View
+A secure view protects the underlying view definition and helps control access to sensitive data.
+Example:CREATE SECURE VIEW EMPLOYEE_SECURE_VW AS
+SELECT EMP_ID, EMP_NAME
+FROM EMPLOYEE;
+
+Use cases:
+Sharing sensitive data.
+Hiding underlying SQL logic.
+Protecting confidential information.
+
+3. Materialized View
+A materialized view physically stores precomputed query results and Snowflake maintains them as the underlying data changes.
+Example:
+CREATE MATERIALIZED VIEW SALES_MV AS
+SELECT PRODUCT_ID, SUM(AMOUNT) AS TOTAL_SALES
+FROM SALES
+GROUP BY PRODUCT_ID;
+
+Benefits:
+Can improve query performance for suitable workloads.
+Avoids repeatedly computing certain aggregations.
+Note: Materialized views have additional storage and maintenance costs and SQL restrictions.
+
+4. Temporary View
+A temporary view exists only for the current session.
+CREATE TEMPORARY VIEW TEMP_EMP_VW AS
+SELECT * FROM EMPLOYEE;
+
+Once the session ends, the view is removed.
+
+5. Recursive View
+A recursive view can reference itself to process hierarchical or recursive data.
+Example use cases:
+Employee-manager hierarchies.
+Organizational structures.
+Hierarchical relationships.
+---------------------------------------------------------------------------------------------
 49)list down all the different types of joins in snowflake, how can we know which join tkaes much time in all the joins in snowflake ??
+inner,left,right, full outer, semi, cross joins
+Other useful JOIN patterns
+LEFT SEMI JOIN: Returns left-table rows for which a match exists. In Snowflake, use EXISTS.
+ANTI JOIN: Returns left-table rows for which no match exists. Use NOT EXISTS.
+
+How do you identify the slowest JOIN?
+Use Query Profile in Snowflake.
+
+Steps:
+Execute your query.
+Open Snowsight.
+Navigate to Monitoring → Query History.
+Click the Query ID.
+Open Query Profile.
+Look for expensive JOIN operators, large data scans, spills, and exploding joins.
+
+You can also use:
+SELECT *
+FROM TABLE(
+    GET_QUERY_OPERATOR_STATS(
+        LAST_QUERY_ID()
+    )
+);
+-------------------------------------------------------------------------------------
 50)virtual warehouses sizes and what will happen if we run small query in large warehouse ??
+Possible results:
+Both warehouses can execute the query successfully.
+The Large warehouse has more compute resources available.
+The query might finish faster, but not necessarily.
+For a simple query, the performance improvement may be negligible.
+The Large warehouse can consume more credits while running.
+
+Interview answer: Running a small query in a large warehouse can lead to over-provisioning and unnecessary compute costs.
+I would select warehouse size based on query complexity, concurrency, and performance requirements.
+
+Important concept: Vertical vs Horizontal Scaling
+Scaling type                     Snowflake  feature               Meaning
+Vertical scaling                Resize warehouse        Increase or decrease warehouse size
+Horizontal scaling              Multi-cluster warehouse   Add more compute clusters to handle concurrency
+--------------------------------------------------------------------------------------------------------------------------------------------
 51)what are different optimization techniques in snowflake??
-52)How snowflake is different from other cloud datawarehuses??
+1. Micro-partition pruning
+Snowflake automatically divides table data into micro-partitions.
+When you apply a WHERE condition, Snowflake uses metadata to avoid scanning unnecessary micro-partitions.
+
+eg:SELECT *
+FROM SALES
+WHERE SALE_DATE = '2026-01-01';
+Instead of scanning the entire table, Snowflake can scan only the relevant micro-partitions.
+
+2. Clustering
+Clustering organizes data based on frequently filtered columns.
+Example:
+ALTER TABLE SALES
+CLUSTER BY (SALE_DATE);
+
+Useful when working with very large tables and frequent filtering on specific columns.
+
+3. Query optimization
+Avoid SELECT * when unnecessary.
+Filter data early.
+Avoid unnecessary joins.
+Avoid unnecessary DISTINCT operations.
+Use appropriate aggregation.
+Avoid repeated transformations.
+
+4. Search Optimization Service
+Useful for highly selective point lookup queries.
+Example:
+ALTER TABLE CUSTOMER
+ADD SEARCH OPTIMIZATION ON EQUALITY(CUSTOMER_ID);
+
+5. Materialized Views
+Precompute frequently used query results.
+CREATE MATERIALIZED VIEW SALES_SUMMARY AS
+SELECT PRODUCT_ID, SUM(AMOUNT) AS TOTAL
+FROM SALES
+GROUP BY PRODUCT_ID;
+
+6. Warehouse optimization
+Choose the appropriate warehouse size.
+Enable AUTO_SUSPEND.
+Enable AUTO_RESUME.
+Use multi-cluster warehouses for concurrency.
+Separate ETL and BI workloads into different warehouses.
+
+7. Query Result Cache
+Snowflake can reuse persisted query results when the query and underlying data meet the reuse requirements.
+SELECT COUNT(*)
+FROM EMPLOYEE;
+
+If the same eligible query is executed again, Snowflake may return the persisted result without recomputing it.
+
+8. Query Acceleration Service
+Can help eligible queries with large scans and selective filters or aggregations.
+
+9. Incremental data processing
+Instead of processing the entire dataset every time, process only new or changed records.
+Useful Snowflake features:
+Streams
+Tasks
+Dynamic Tables
+MERGE statements
+
+10. Avoid data skew
+If a JOIN key has too many duplicate values, one part of the operation can become disproportionately expensive.
+Identify skew through Query Profile.
+----------------------------------------------------------------------------------------------
+52)How snowflake is different from other cloud datawarehuses??-- answered
+Important Snowflake features
+Separation of storage and compute.
+Automatic micro-partitioning.
+Time Travel.
+Fail-safe.
+Zero-copy cloning.
+Secure Data Sharing.
+Snowpipe for continuous data ingestion.
+Virtual warehouses.
+Streams and Tasks.
+Semi-structured data support (JSON, Avro, Parquet, ORC).
+----------------------------------------------------------------------------------------------
 53)what happen when you fire a query in snowflake and what happenens internally from trigerring query till getting the data??
+Step-by-step query execution
+Step 1: Query submission
+The user submits a SQL query through Snowsight, JDBC, ODBC, Python connector, or another client.
+Step 2: Authentication and authorization
+Cloud Services validates the user's identity, active role, permissions, and access to the requested objects.
+Step 3: Parsing
+Snowflake checks SQL syntax and builds an internal representation of the query.
+Step 4: Query compilation and optimization
+Snowflake analyzes the query, determines the execution plan, evaluates available metadata, and optimizes operations.
+Step 5: Warehouse allocation
+The selected virtual warehouse provides CPU, memory, and temporary resources to execute the query. If suspended, it may need to resume.
+Step 6: Micro-partition pruning
+Snowflake uses metadata to identify the micro-partitions that need to be scanned.
+Step 7: Data scanning
+The compute layer reads the required columnar data from storage.
+Step 8: Query execution
+The warehouse performs filtering, joins, sorting, aggregation, and other operations.
+Step 9: Result generation
+The result is generated and returned to the client. Eligible query results may also be persisted for reuse.
+-----------------------------------------------------------------------------------------------------------------------------------
 54)what is the difference betweeen gcs bucket naming convention and folder naming convention??
+GCS = Google Cloud Storage.
+GCS stores data in buckets, and objects are identified using object names. What looks like a folder is generally a prefix in the object name rather than a traditional directory.
+
+Difference between bucket and folder naming
+Bucket naming                     Folder / prefix naming
+Globally unique bucket name        Need not be globally unique
+Usually lowercase                  Can use different naming conventions
+Cannot contain /                   Uses / to represent hierarchy
+Has a 3–63 character limit         Object names can be up to 1,024 bytes
+Created as a GCS resource          Usually part of object names
+Example: company-data-prod         Example: raw/employee/
+--------------------------------------------------------------------------------------------------
 55)what are the issues you have faced in your peojects??
-----------------------------------------------------------------------------------------------------------------------------------------------
+1. Duplicate records during data loading
+Problem: The source file contained duplicate records, which resulted in duplicate data in the Snowflake table.
+Solution:
+Used ROW_NUMBER() to identify duplicates.
+Applied QUALIFY to retain the latest record.
+Used MERGE for incremental loading.
+
+SELECT *
+FROM EMPLOYEE
+QUALIFY ROW_NUMBER() OVER (
+    PARTITION BY EMP_ID
+    ORDER BY UPDATED_DATE DESC
+) = 1;
+
+2. Slow-running queries
+Problem: Queries were taking too much time when processing large datasets.
+Solution:
+Checked Query Profile.
+Identified expensive joins.
+Applied appropriate filters.
+Improved micro-partition pruning.
+Evaluated warehouse sizing.
+
+3. Data type mismatch
+Problem: Source files contained inconsistent data types, causing loading failures.
+Solution:
+Used appropriate data types.
+Applied TRY_CAST() or TRY_TO_DATE().
+Redirected invalid records for further investigation.
+
+SELECT TRY_TO_DATE(DATE_COLUMN)
+FROM SOURCE_TABLE;
+
+4. Snowflake COPY INTO loading failures
+Problem: Some files failed during ingestion because of invalid formats or missing columns.
+Solution:
+Checked file format configuration.
+Used VALIDATION_MODE.
+Investigated rejected records.
+Corrected the source files and reprocessed them.
+
+COPY INTO EMPLOYEE
+FROM @MY_STAGE
+FILE_FORMAT = (TYPE = CSV)
+VALIDATION_MODE = 'RETURN_ERRORS';
+
+5. Incremental data loading issues
+Problem: Every pipeline execution was loading the entire dataset, increasing processing time and cost.
+Solution:
+Implemented incremental loading.
+Used Streams and Tasks where appropriate.
+Used MERGE to insert new records and update existing records.
+
+6. NULL values in source data
+Problem: Some source records contained NULL values in important columns.
+Solution:
+Identified NULL records.
+Used COALESCE() where a valid default was appropriate.
+Created data quality checks.
+Rejected or quarantined invalid records when necessary.
+
+SELECT COALESCE(EMP_NAME, 'UNKNOWN')
+FROM EMPLOYEE;
+
+7. Warehouse credit consumption was high
+Problem: The warehouse was running even when there were no queries.
+Solution:
+Enabled AUTO_SUSPEND.
+Enabled AUTO_RESUME.
+Selected appropriate warehouse sizes.
+Monitored warehouse usage.
+
+ALTER WAREHOUSE MY_WH
+SET AUTO_SUSPEND = 60
+AUTO_RESUME = TRUE;
+
+8. Late-arriving data
+Problem: Some source records arrived after the scheduled ETL execution.
+Solution:
+Implemented a lookback window.
+Reprocessed recently modified records.
+Used MERGE to avoid duplicate records.
+Added reconciliation checks.
+
+9. Schema changes in source files
+Problem: Source files contained newly added or modified columns, causing ingestion problems.
+Solution:
+Used schema validation.
+Monitored source schema changes.
+Updated file formats and target table structures.
+Evaluated schema evolution for supported loading patterns.
+
+10. Data mismatch between source and target
+Problem: Source and Snowflake target record counts were different.
+Solution:
+Compared source and target counts.
+Checked rejected files and records.
+Validated duplicate records.
+Compared aggregate amounts.
+Investigated missing records.
+
+Example:
+SELECT COUNT(*) FROM SOURCE_TABLE;
+SELECT COUNT(*) FROM TARGET_TABLE;
+---------------------------------------------------------------------------------------------------------------------------------------------
 56)what is the difference between sql worksheet, notbook, projetcs in snowflake??
 57)How can you do data sharing ??
 58)Row accesss and column based and data masking??
