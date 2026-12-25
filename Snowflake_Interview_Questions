@@ -2489,15 +2489,307 @@ WHERE TABLE_SCHEMA = 'HR_SCHEMA'
 AND TABLE_NAME = 'EMPLOYEE_DETAILS';
 ----------------------------------------------------------------------------------------------------
 26)what are tasks and types of tasks and usecases?? How mnay ways and different typoes to cretae tasks and dependency management between tasks??
+What is a Task?
+A Snowflake Task is an object used to schedule and automate SQL statements, stored procedures, or other supported operations in Snowflake.
+Tasks are commonly used to automate ETL/ELT pipelines without requiring an external scheduler.
+For example, suppose you have:
+Raw data arriving in a RAW table.
+A transformation required to populate a SILVER table.
+An aggregation required to populate a GOLD table.
+You can create three tasks and define dependencies between them.
+
+Types of tasks
+1. Scheduled Tasks
+Execute SQL statements at a predefined schedule.
+Examples:Every 5 minutes.Every hour.Every day at midnight.Every Sunday.
+
+CREATE OR REPLACE TASK load_customer_task
+WAREHOUSE = COMPUTE_WH
+SCHEDULE = '5 MINUTE'
+AS
+INSERT INTO CUSTOMER_TARGET
+SELECT * FROM CUSTOMER_SOURCE;
+
+2. Triggered Tasks (Serverless or Warehouse-based)
+Triggered tasks execute when a specified condition becomes true, rather than relying on a fixed time schedule.
+A common example is using WHEN SYSTEM$STREAM_HAS_DATA() to execute a task when a stream contains change data.
+
+CREATE OR REPLACE TASK customer_trigger_task
+WAREHOUSE = COMPUTE_WH
+WHEN SYSTEM$STREAM_HAS_DATA('CUSTOMER_STREAM')
+AS
+INSERT INTO CUSTOMER_HISTORY
+SELECT * FROM CUSTOMER_STREAM;
+
+3. Serverless Tasks
+Tasks that run without explicitly assigning a virtual warehouse. Snowflake manages the compute resources.
+CREATE OR REPLACE TASK daily_task
+SCHEDULE = 'USING CRON 0 2 * * * UTC'
+AS
+CALL DAILY_LOAD_PROCEDURE();
+
+4. Task Graphs (Dependent Tasks)
+Multiple tasks connected through parent-child dependencies.
+For example:
+TASK 1: RAW LOAD
+Load data into RAW tables
+        ||
+TASK 2: SILVER TRANSFORMATION
+Clean and validate data
+         ||
+TASK 3: GOLD AGGREGATION
+Create reporting tables
+
+Different ways to create tasks
+You can create tasks using:
+SQL CREATE TASK.
+Snowsight UI.
+Snowflake scripting and stored procedures.
+Infrastructure-as-code tools such as Terraform.
+Snowflake APIs and supported automation integrations.
+
+Task dependency management
+Snowflake supports dependency management using AFTER.
+
+Example:
+CREATE OR REPLACE TASK TASK_RAW
+WAREHOUSE = COMPUTE_WH
+SCHEDULE = 'USING CRON 0 1 * * * UTC'
+AS
+CALL LOAD_RAW();
+
+CREATE OR REPLACE TASK TASK_SILVER
+WAREHOUSE = COMPUTE_WH
+AFTER TASK_RAW
+AS
+CALL LOAD_SILVER();
+
+CREATE OR REPLACE TASK TASK_GOLD
+WAREHOUSE = COMPUTE_WH
+AFTER TASK_SILVER
+AS
+CALL LOAD_GOLD();
+
+Resume the root task to start the graph:
+SELECT SYSTEM$TASK_DEPENDENTS_ENABLE('TASK_RAW');
+
+Useful task dependency concepts:
+Concept                       Description
+AFTER                           Executes a child after its parent
+WHEN                          Executes when a condition is true
+FINALIZE                     Defines a finalizer task for a task graph
+ALLOW_OVERLAPPING_EXECUTION   Controls overlapping graph executions
+SUSPEND_TASK_AFTER_NUM_FAILURES Suspends a task after a configured number of consecutive failures
+
+Real-time use cases:
+Automated daily ETL pipelines.
+Incremental data loading.
+Stream processing.
+Data quality validation.
+Refreshing reporting tables.
+Multi-stage data transformations.
+--------------------------------------------------------------------------------------------------------------
 27)what is the medallion architeture and desribe in detail??
+Definition
+Medallion Architecture is a data architecture pattern that organizes data into three layers:
+Bronze – Raw data.
+Silver – Cleaned and transformed data.
+Gold – Business-ready aggregated data.
+It is commonly used in modern data platforms, including Snowflake and Databricks.
+
+BRONZE LAYER
+Raw Data
+Original data from source systems. Minimal transformations.
+Examples: CSV, JSON, API, database extracts.
+||
+SILVER LAYER
+Cleaned Data
+Data cleansing, deduplication, standardization and validation.
+Examples: Remove duplicates, handle NULLs, standardize dates.
+||
+GOLD LAYER
+Business-Ready Data
+Aggregated, optimized and business-oriented datasets.
+Examples: Revenue reports, customer KPIs, dashboards.
+
+1. Bronze Layer
+The Bronze layer stores data in its original or near-original form.
+Characteristics:
+Raw data ingestion.
+Historical data preservation.
+Minimal transformations.
+Source metadata preservation.
+Supports reprocessing.
+
+2. Silver Layer
+The Silver layer contains cleaned and standardized data.
+Typical operations:
+Remove duplicate records.
+Handle missing values.
+Data type conversions.
+Standardize formats.
+Apply business validation rules.
+Join related datasets.
+
+3. Gold Layer
+The Gold layer contains business-ready datasets.
+Typical operations:
+Aggregations.
+KPI calculations.
+Fact and dimension modeling.
+Business-specific transformations.
+Reporting and analytics.
+-----------------------------------------------------------------------------------------------------------------
 28)Event driven snowpipe date failure scenario?? mention steps??
+What is Snowpipe?
+Snowpipe is a continuous data ingestion service that automatically loads files from cloud storage into Snowflake tables.
+It supports event-driven loading using cloud event notifications.
+
+Supported cloud platforms:
+AWS S3 – SQS notifications.
+Azure Blob Storage – Event Grid.
+Google Cloud Storage – Pub/Sub notifications.
+
+Real-time failure scenario
+Scenario: Files are successfully uploaded to AWS S3, but data is not appearing in the Snowflake target table.
+
+Step-by-step troubleshooting
+Step 1: Check whether the file exists in S3
+Verify:
+File is uploaded successfully.
+Correct bucket and folder.
+Correct file naming convention.
+No unexpected file extension.
+
+Step 2: Check the storage integration - DESC INTEGRATION S3_INT;
+Step 3: Check the stage - LIST @MY_STAGE; Check whether Snowflake can access the files.
+Step 4: Check the pipe status -SELECT SYSTEM$PIPE_STATUS('MY_PIPE');
+Step 5: Check the COPY statement  - For a previously executed COPY operation, inspect load errors and rejected records.
+SELECT *
+FROM TABLE(
+    VALIDATE(
+        MY_TABLE,
+        JOB_ID => '_last'
+    )
+);
+Step 6: Check Snowpipe load history 
+SELECT *
+FROM TABLE(
+    INFORMATION_SCHEMA.COPY_HISTORY(
+        TABLE_NAME => 'MY_TABLE',
+        START_TIME => DATEADD('HOUR', -24, CURRENT_TIMESTAMP())
+    )
+);
+Step 7: Check event notification configuration
+Step 8: Resume the pipe if paused - ALTER PIPE MY_PIPE
+SET PIPE_EXECUTION_PAUSED = FALSE;
+
+Step 9: Recover missed files
+If files were uploaded before event notifications were configured or notifications were missed:
+ALTER PIPE MY_PIPE REFRESH;
+For larger recovery operations, use COPY INTO to load the required files after checking load history and duplicate-loading implications.
+
+Step 10: Validate the target table
+SELECT COUNT(*)
+FROM MY_TABLE;
+------------------------------------------------------------------------------------------------------------------------------
 29)List down aggregate function sin snowflake like eg: count_if And also list others and their usage also??
+Function     Usage
+COUNT()      Counts records
+COUNT_IF()   Counts rows satisfying a condition
+SUM()        Calculates total
+AVG()        Calculates average
+MIN()        Returns minimum
+MAX()        Returns maximum
+MEDIAN()     Returns median
+APPROX_COUNT_DISTINCT() -  Estimates distinct count      
+APPROX_PERCENTILE()     -   Estimates percentile
+LISTAGG()              -    Concatenates values into a string
+ARRAY_AGG()           -    Combines values into an array
+OBJECT_AGG()          -    Creates a key-value object
+
+SELECT COUNT(*)
+FROM EMPLOYEE;
+
+SELECT COUNT_IF(SALARY > 50000)
+FROM EMPLOYEE;
+
+SELECT
+    DEPARTMENT,
+    LISTAGG(EMP_ID::VARCHAR, ',')
+        WITHIN GROUP (ORDER BY EMP_ID)
+FROM EMPLOYEE
+GROUP BY DEPARTMENT;
+
+Example output:
+DEPARTMENT      EMPLOYEES
+HR              3,4
+IT              1,2,5
+
+SELECT
+    DEPARTMENT,
+    ARRAY_AGG(EMP_ID)
+FROM EMPLOYEE
+GROUP BY DEPARTMENT;
+Returns an array of employee IDs for each department.
+
+SELECT APPROX_COUNT_DISTINCT(EMP_ID)
+FROM EMPLOYEE;                            Useful for estimating distinct values in very large datasets.
+
+10.Conditional aggregation
+This is especially important in interviews.
+
+SELECT
+    DEPARTMENT,
+    COUNT(*) AS TOTAL_EMPLOYEES,
+    COUNT_IF(SALARY > 50000) AS HIGH_SALARY_COUNT,
+    SUM(SALARY) AS TOTAL_SALARY,
+    AVG(SALARY) AS AVG_SALARY
+FROM EMPLOYEE
+GROUP BY DEPARTMENT;
+-------------------------------------------------------------------------------------------------------------------------------------------------------------------
 30)different states of tasks like scheduled,Executing, succeeded, failed , failed and suspended??
+Snowflake tasks have different execution and lifecycle states.
+Important states include:  
+State          Meaning
+SCHEDULED    Task execution is scheduled
+EXECUTING     Task is currently running
+SUCCEEDED    Task completed successfully
+FAILED       Task execution failed
+FAILED_AND_AUTO_SUSPENDED  Task was automatically suspended after reaching the configured failure threshold.Repeated failures can lead to automatic suspension if configured.
+CANCELLED    Task execution was cancelled
+SKIPPED      Task execution was skipped
+SUSPENDED    Task is suspended and will not execute on its normal schedule
+
+SHOW TASKS;
+
+SELECT *
+FROM TABLE(
+    INFORMATION_SCHEMA.TASK_HISTORY(
+        SCHEDULED_TIME_RANGE_START =>
+            DATEADD('DAY', -1, CURRENT_TIMESTAMP())
+    )
+)
+ORDER BY SCHEDULED_TIME DESC;
+
+ALTER TASK MY_TASK SUSPEND;
+
+ALTER TASK MY_TASK RESUME;
+
+-----How to configure automatic suspension?
+CREATE OR REPLACE TASK MY_TASK
+WAREHOUSE = COMPUTE_WH
+SCHEDULE = '5 MINUTE'
+SUSPEND_TASK_AFTER_NUM_FAILURES = 3
+AS
+CALL MY_PROCEDURE();
+-----------------------------------------------------------------------------------------------------------------------------------------------------------------------
 31)what is Fail safe, clustering,Time travle, Zero copy cloning??
 32)What does Snowflake use to store metadata? - System Tables,Information Schema,MetaStore,Catalog??
 33)Which Snowflake feature allows sharing data without copying?- External Tables,Zero-Copy Cloning,Secure Data Sharing,Materialized Views??
 34).What is the default file format in Snowflake for unloading data? - csv,json, orc, parquet??
 35)Which Snowflake feature allows cloning of databases instantly? - Fail-safe,Data Replication,Zero-Copy Cloning,Time Travel
+----------------------------------------------------------------------------------------------------------------------
 36)What is the smallest compute resource in Snowflake? and what are the hierarchy of compute resources?
 37)Which Snowflake feature separates storage and compute?
 38)Which Snowflake stage is used to store files internally? - internal stage and types pf stages ??
@@ -2508,6 +2800,7 @@ AND TABLE_NAME = 'EMPLOYEE_DETAILS';
 43)Which file formats does Snowflake support for loading data? - CSV, JSON, Avro, ORC, Parquet, XML
 44)Which Snowflake role has the highest level of privileges? - Accountadmin and who will be having that??
 45)Which Snowflake function retrieves the current user? - CURRENT_USER and what  are the different types of users lets say SESSION_USER(),SYSTEM_USER(),USER_NAME()
+-------------------------------------------------------------------------------------------------------------------------------------------------
 46)Which Snowflake object defines compute resources? - Warehouse
 47)configuration b/w snowflake and gcp/aws/azure??
 48)List down all the different views and define them and de-ifferentiate them in snowflake??
@@ -2518,6 +2811,7 @@ AND TABLE_NAME = 'EMPLOYEE_DETAILS';
 53)what happen when you fire a query in snowflake and what happenens internally from trigerring query till getting the data??
 54)what is the difference betweeen gcs bucket naming convention and folder naming convention??
 55)what are the issues you have faced in your peojects??
+----------------------------------------------------------------------------------------------------------------------------------------------
 56)what is the difference between sql worksheet, notbook, projetcs in snowflake??
 57)How can you do data sharing ??
 58)Row accesss and column based and data masking??
@@ -2528,7 +2822,7 @@ AND TABLE_NAME = 'EMPLOYEE_DETAILS';
 63)what is cloning? types of cloning in snowflake ?? what is usage??
 64)How to check who suspended, resumed/started the warehouse?
 65)what is query hisoty and query_text??
-
+------------------------------------------------------------------------------------------------------------------------------------------------------
 66)what is the difference between LIKE and ILIKE in snowflake sql??
 In Snowflake SQL, LIKE and ILIKE are both used for pattern matching, but the main difference is case sensitivity.
 Difference between LIKE and ILIKE
@@ -2539,9 +2833,7 @@ ILIKE         No                     Matches regardless of letter case          
 Supported in redshift, postgresql
 
 remaining wh's and databses use - If a database doesn't support ILIKE, use LOWER() or UPPER().
-
-
-
+----------------------------------------------------------------------------------------------------------------------------
 1. Check warehouse creation and modification history
 SELECT
     QUERY_ID,
@@ -2560,7 +2852,7 @@ WHERE QUERY_TEXT ILIKE '%WAREHOUSE%'
        OR QUERY_TEXT ILIKE '%RESUME%'
   )
 ORDER BY START_TIME DESC;
-
+------------------------------------------------------------------------------------------------------------------------------
 67)Stored procedure in snowflake and usecases ??
 68)what are streams and how do they useful ??
 69)streamlit in snowflake and how to integrate it??usage??
@@ -2573,11 +2865,6 @@ ORDER BY START_TIME DESC;
 76)Difference between compute cluster/virtual warehouse/compute nodes and list the hierarchy of compute recources in snwoflkake??
 77)What is horizon context and how does it work and how metadata management is happening in snowflake??
 78)Syntax and usecase for fail safe and time travel and data sharing???
-
-
-
-
-
 ---------------------------------------------------------------------------------------------------------
 --to do storage(raw data gcs bucket path) integration in snowflake
 create or replace storage integration gcs_bucket_read_integration
