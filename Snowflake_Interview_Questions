@@ -4451,9 +4451,735 @@ df = session.sql("""
     (3, 'Smith', 75000)
     AS T(EMP_ID, EMP_NAME, SALARY)
 """)
-----------------------------------------------------------------------------------------------------------------------
 
+2.7 Create an empty DataFrame with schema
+schema = StructType([
+    StructField("EMP_ID", IntegerType()),
+    StructField("EMP_NAME", StringType()),
+    StructField("SALARY", IntegerType())
+])
+df = session.create_dataframe([], schema=schema)
+
+2.8 Create DataFrame using a staged file 
+df = session.read.parquet("@MY_STAGE/employee/")  --This reads Parquet files from a Snowflake stage.
+
+3. DataFrame basic operations
+df.show()
+df.print_schema()  
+df.columns
+df.schema
+df.count()
+df.collect() -- brings results to the Python client.
+df.first()
+df.limit(5).show()
+df.head(5)
+df.is_empty()
+
+4. Reading data – Files and Snowflake tables
+This is one of the most important Snowpark interview topics.
+Snowpark can read data from:Snowflake tables.Internal stages.External stages.CSV files.JSON files.Parquet files.Avro files.ORC files.Existing DataFrames.SQL queries.
+
+4.1 Read Snowflake table
+df = session.table("EMPLOYEE")
+df.show()
+
+With database and schema:  df = session.table("TEST_DB.PUBLIC.EMPLOYEE")
+Using SQL: df = session.sql("SELECT * FROM EMPLOYEE")
+
+Read only selected columns: 
+df = session.table("EMPLOYEE").select(
+    "EMP_ID",
+    "EMP_NAME",
+    "SALARY"
+)
+
+Read using a filter:df = session.table("EMPLOYEE").filter(
+    col("SALARY") > 50000
+)
+
+4.2 Read CSV file
+First upload the file to an internal or external stage.
+Example: CREATE STAGE EMP_STAGE;
+
+Upload from SnowSQL:
+PUT file:///local/path/employee.csv
+@EMP_STAGE
+AUTO_COMPRESS=TRUE;
+
+Read csv:
+df = session.read \
+    .option("FIELD_DELIMITER", ",") \
+    .option("SKIP_HEADER", 1) \
+    .csv("@EMP_STAGE/employee.csv")
+
+Using a named file format:
+CREATE FILE FORMAT CSV_FORMAT
+TYPE = CSV
+SKIP_HEADER = 1
+FIELD_OPTIONALLY_ENCLOSED_BY = '"'
+EMPTY_FIELD_AS_NULL = TRUE;
+
+df = session.read \
+    .format("csv") \
+    .option("FILE_FORMAT", "CSV_FORMAT") \
+    .load("@EMP_STAGE/")
+
+CSV with custom delimiter
+df = session.read \
+    .option("FIELD_DELIMITER", "|") \
+    .option("SKIP_HEADER", 1) \
+    .csv("@EMP_STAGE/employee.txt")
+
+CSV with header names
+df = session.read \
+    .option("SKIP_HEADER", 1) \
+    .csv("@EMP_STAGE/")
+	
+CSV data is commonly exposed with generated column names such as C1, C2, etc. You can rename them:
+df = df.to_df(
+    "EMP_ID",
+    "EMP_NAME",
+    "DEPT",
+    "SALARY"
+)
+
+4.3 Read JSON files
+df = session.read.json("@EMP_STAGE/employee.json")
+df.show()
+
+JSON example:
+{
+    "EMP_ID": 1,
+    "EMP_NAME": "John",
+    "SALARY": 60000
+}
+
+Access nested JSON:
+df.select(
+    col("EMP_ID"),
+    col("EMP_NAME"),
+    col("ADDRESS")["CITY"].alias("CITY")
+).show()
+
+Flatten JSON arrays and objects:
+from snowflake.snowpark.functions import flatten
+df_flat = df.select(flatten(col("EMP_DETAILS")).alias("F"))
+df_flat.select(col("F")["VALUE"].alias("VALUE")).show()
+
+For a Snowflake table with a VARIANT column:
+df = session.table("RAW_EMPLOYEE")
+df.select(col("DATA")["EMP_ID"].alias("EMP_ID"),
+        col("DATA")["EMP_NAME"].alias("EMP_NAME")
+).show()
+
+4.4 Read Parquet files
+df = session.read.parquet("@EMP_STAGE/employee/")
+Or:
+df = session.read.format("parquet").load(
+    "@EMP_STAGE/employee/"
+)
+
+Parquet is a columnar file format and supports efficient column pruning.
+
+4.5 Read Avro files
+df = session.read.format("avro").load("@EMP_STAGE/employee/")
+
+4.6 Read ORC files
+df = session.read.format("orc").load("@EMP_STAGE/employee/")
+
+4.7 Read files using a stage directory
+df = session.read.parquet("@MY_STAGE/2026/12/")
+
+4.8 Read specific files using SQL
+For flexible file selection and ingestion, Snowflake SQL provides COPY INTO, external tables, and SELECT from staged files.
+Example:
+SELECT
+    $1:EMP_ID::NUMBER AS EMP_ID,
+    $1:EMP_NAME::STRING AS EMP_NAME
+FROM @EMP_STAGE/employee.json
+(FILE_FORMAT => 'JSON_FORMAT');
+
+For CSV:
+SELECT
+    $1::NUMBER AS EMP_ID,
+    $2::STRING AS EMP_NAME
+FROM @EMP_STAGE/employee.csv
+(FILE_FORMAT => 'CSV_FORMAT');
+
+4.9 Important file reading options
+Option                          Purpose
+SKIP_HEADER                    Skip header records
+FIELD_DELIMITER                Specify delimiter
+RECORD_DELIMITER               Specify record delimiter
+FIELD_OPTIONALLY_ENCLOSED_BY   Handle quoted fields
+NULL_IF                        Specify values treated as NULL
+EMPTY_FIELD_AS_NULL            Treat empty fields as NULL
+COMPRESSION                    Specify compression
+ENCODING                      Specify character encoding
+INFER_SCHEMA                   Infer schema where supported
+FILE_FORMAT                     Use named file format
+Snowpark file readers and Snowflake COPY INTO have different responsibilities. session.read creates a DataFrame from staged files; COPY INTO loads files into a table.
+
+5. Selecting, filtering and sorting data
+5.1 Select specific columns
+df.select("EMP_ID", "EMP_NAME", "SALARY").show()
+
+Using col():
+df.select(col("EMP_ID"),col("EMP_NAME"),col("SALARY")).show()
+
+Select all columns:df.select("*").show()
+
+Select columns using a list: 
+columns = ["EMP_ID", "EMP_NAME", "SALARY"]
+df.select(*columns).show()
+
+5.2 Rename columns
+df.with_column_renamed("EMP_NAME","EMPLOYEE_NAME")
+
+Rename multiple columns:
+df.to_df("EMP_ID","EMPLOYEE_NAME","DEPARTMENT","SALARY","CITY","MANAGER_ID")
+
+5.3 Filter using conditions
+df.filter(col("SALARY") > 50000)
+Equivalent:df.where(col("SALARY") > 50000)
+
+Multiple AND conditions:
+df.filter((col("SALARY") > 50000) &(col("DEPT") == "IT"))
+
+Multiple OR conditions:
+df.filter((col("DEPT") == "IT") |(col("DEPT") == "HR"))
+
+NOT condition:
+df.filter(~(col("DEPT") == "IT"))
+
+IN condition:
+df.filter(col("DEPT").isin("IT", "HR"))
+
+NOT IN condition:
+df.filter(~col("DEPT").isin("IT", "HR"))
+
+BETWEEN condition:
+df.filter(col("SALARY").between(50000, 80000))
+
+LIKE condition:
+df.filter(col("EMP_NAME").like("J%"))
+
+Case-insensitive filtering:
+df.filter(upper(col("EMP_NAME")) == "JOHN")
+
+Filter records containing a particular substring:
+df.filter(col("EMP_NAME").contains("oh"))
+
+Filter NULL values:  df.filter(col("MANAGER_ID").is_null())
+
+Filter NOT NULL: df.filter(col("MANAGER_ID").is_not_null())
+
+5.4 Sort data
+Ascending: df.sort(col("SALARY").asc())
+Descending: df.sort(col("SALARY").desc())
+
+Multiple columns:
+df.sort(col("DEPT").asc(),col("SALARY").desc())
+
+Sort NULL values last:
+df.sort(col("SALARY").asc_nulls_last())
+
+Sort NULL values first:
+df.sort(col("SALARY").asc_nulls_first())
+
+5.5 Limit and offset
+df.limit(10)
+
+Using offset: df.limit(10, offset=5)
+
+5.6 Distinct values
+df.select("DEPT").distinct().show()
+Distinct records across all columns: df.distinct().show()
+Distinct values in a single column:
+df.select(count_distinct("EMP_NAME").alias("UNIQUE_NAMES")).show()
+
+6. Creating new columns and derived columns
+This is very frequently used in ETL pipelines.
+6.1 Add a new column-
+df = df.with_column("BONUS",col("SALARY") * 0.10)
+6.2 Add multiple columns
+df = df.with_columns(
+    ["BONUS", "ANNUAL_SALARY"],
+    [
+        col("SALARY") * 0.10,
+        col("SALARY") * 12
+    ]
+)
+
+6.3 Conditional Logic and Derived Columns
+Conditional logic is used in PySpark to create new columns, categorize records, apply business rules, and transform existing data.
+6.3.1 Using when() and otherwise()
+The when() function works like an SQL CASE WHEN statement.
+
+from pyspark.sql.functions import when, col
+
+df = df.withColumn(
+    "status",
+    when(col("salary") > 50000, "High")
+    .otherwise("Low")
+)
+
+
+Null Handling
+---------
+from snowflake.snowpark.functions import avg, coalesce
+
+dept_avg = df.group_by("DEPARTMENT").agg(
+    avg("SALARY").alias("AVG_SALARY")
+)
+
+result = df.join(
+    dept_avg,
+    "DEPARTMENT",
+    "left"
+).with_column(
+    "FINAL_SALARY",
+    coalesce(col("SALARY"), col("AVG_SALARY"))
+)
+
+3. Duplicate handling
+Real-world scenario: Employee records arrive multiple times from source systems.
+
+Identify duplicates 
+duplicates = (
+    df.group_by("EMP_ID")
+      .count()
+      .filter(col("COUNT") > 1)
+)
+duplicates.show()
+
+Remove exact duplicate records - df_distinct = df.distinct()
+
+Remove duplicates based on EMP_ID - df_unique = df.drop_duplicates(["EMP_ID"])
+
+Keep the latest record based on UPDATED_AT.This is a common ETL interview question.
+from snowflake.snowpark.window import Window
+from snowflake.snowpark.functions import row_number, desc
+
+window_spec = (Window.partition_by("EMP_ID").order_by(desc("UPDATED_AT")))
+df_latest = (df.with_column("RN",row_number().over(window_spec)).filter(col("RN") == 1).drop("RN"))
+
+ drop_duplicates() does not guarantee which duplicate survives. Use ROW_NUMBER() when you need a specific record-selection rule.
+
+ 4. Grouping and aggregations
+Real-world scenario: Calculate department-wise employee count, average salary, maximum salary, and total salary.
+Basic aggregations:
+from snowflake.snowpark.functions import (col, count, sum, avg, min, max)
+result = df.group_by("DEPARTMENT").agg(
+    count("EMP_ID").alias("EMP_COUNT"),
+    sum("SALARY").alias("TOTAL_SALARY"),
+    avg("SALARY").alias("AVG_SALARY"),
+    max("SALARY").alias("MAX_SALARY"),
+    min("SALARY").alias("MIN_SALARY"))
+result.show()
+
+Multiple-column grouping
+result = df.group_by( "DEPARTMENT", "LOCATION").agg(count("*").alias("EMP_COUNT"),avg("SALARY").alias("AVG_SALARY"))
+result.show()
+
+Filter aggregated results (HAVING equivalent)
+Find departments with more than 10 employees.
+result = (df.group_by("DEPARTMENT").agg(count("*").alias("EMP_COUNT")).filter(col("EMP_COUNT") > 10))
+
+Conditional aggregation
+Count active and inactive employees department-wise.
+result = df.group_by("DEPARTMENT").agg(
+    sum(
+        when(col("STATUS") == "ACTIVE", 1)
+        .otherwise(0)
+    ).alias("ACTIVE_COUNT"),
+
+    sum(
+        when(col("STATUS") == "INACTIVE", 1)
+        .otherwise(0)
+    ).alias("INACTIVE_COUNT")
+)
+
+ Find departments whose average salary is greater than 50,000.
+ result = (df.group_by("DEPARTMENT").agg(avg("SALARY").alias("AVG_SALARY")).filter(col("AVG_SALARY") > 50000))
+
+ 5. All important join scenarios
+Assume two DataFrames:
+emp = session.table("EMPLOYEE")
+dept = session.table("DEPARTMENT")
+
+5.1 Inner join
+Return employees having a matching department.
+result = emp.join(
+    dept,
+    emp["DEPT_ID"] == dept["DEPT_ID"],
+    "inner"
+)
+
+result.show()
+
+5.2 Left join
+Return all employees, including employees without matching departments.
+result = emp.join(
+    dept,
+    emp["DEPT_ID"] == dept["DEPT_ID"],
+    "left"
+)
+
+5.3 Right join
+Return all departments, including departments without employees.
+result = emp.join(
+    dept,
+    emp["DEPT_ID"] == dept["DEPT_ID"],
+    "right"
+)
+
+5.4 Full outer join
+Return matching and non-matching records from both tables.
+result = emp.join(
+    dept,
+    emp["DEPT_ID"] == dept["DEPT_ID"],
+    "full"
+)
+
+5.5 Left anti join
+Find employees who do not have a matching department.
+result = emp.join(
+    dept,
+    emp["DEPT_ID"] == dept["DEPT_ID"],
+    "anti"
+)
+
+5.6 Left semi join
+Find employees who have a matching department without bringing department columns into the output.
+result = emp.join(
+    dept,
+    emp["DEPT_ID"] == dept["DEPT_ID"],
+    "semi"
+)
+
+5.7 Self join
+Scenario: Find employee names and their respective manager names.
+from snowflake.snowpark.functions import col
+e = emp.alias("e")
+m = emp.alias("m")
+result = e.join(m,col("e.MANAGER_ID") == col("m.EMP_ID"),"left").select(col("e.EMP_ID"),col("e.EMP_NAME"),col("m.EMP_NAME").alias("MANAGER_NAME"))
+
+5.8 Cross join
+Generate every possible combination.
+result = emp.cross_join(dept)
+
+5.9 Join with multiple conditions
+result = emp.join(dept,(emp["DEPT_ID"] == dept["DEPT_ID"]) &(emp["LOCATION"] == dept["LOCATION"]),"inner")
+
+6. Window analytical functions
+Window functions are among the most important Snowpark interview topics.
+from snowflake.snowpark.window import Window
+from snowflake.snowpark.functions import (
+    row_number, rank, dense_rank,
+    lag, lead, sum, avg, max, min
+)
+
+6.1 ROW_NUMBER
+Assign a unique row number within each department.
+window_spec = Window.partition_by(
+    "DEPARTMENT"
+).order_by(
+    col("SALARY").desc()
+)
+result = df.with_column(
+    "ROW_NUM",
+    row_number().over(window_spec)
+)
+
+6.2 RANK
+Employees with equal salaries receive the same rank, with gaps after ties.
+result = df.with_column(
+    "SALARY_RANK",
+    rank().over(window_spec)
+)
+
+6.3 DENSE_RANK
+Employees with equal salaries receive the same rank without gaps.
+result = df.with_column(
+    "DENSE_RANK",
+    dense_rank().over(window_spec)
+)
+
+6.4 Top 3 employees per department
+result = (
+    df.with_column(
+        "RN",
+        row_number().over(window_spec)
+    )
+    .filter(col("RN") <= 3)
+    .drop("RN")
+)
+
+6.5 LAG
+Get the previous month's sales.
+window_spec = Window.partition_by(
+    "PRODUCT_ID"
+).order_by("SALE_MONTH")
+
+result = df.with_column(
+    "PREVIOUS_SALES",
+    lag("SALES", 1).over(window_spec)
+)
+
+6.6 LEAD
+Get the next month's sales.
+result = df.with_column(
+    "NEXT_SALES",
+    lead("SALES", 1).over(window_spec)
+)
+
+6.7 Running total
+Calculate cumulative sales.
+
+window_spec = (Window.partition_by("PRODUCT_ID").order_by("SALE_DATE").rows_between(Window.UNBOUNDED_PRECEDING,Window.CURRENT_ROW))
+result = df.with_column("RUNNING_TOTAL",sum("SALES").over(window_spec))
+
+6.8 Department-wise average without GROUP BY
+window_spec = Window.partition_by("DEPARTMENT")
+result = df.with_column(
+    "DEPT_AVG_SALARY",
+    avg("SALARY").over(window_spec)
+)
+
+6.9 Difference between current and previous salary
+result = (
+    df.with_column(
+        "PREV_SALARY",
+        lag("SALARY").over(window_spec)
+    )
+    .with_column(
+        "SALARY_DIFF",
+        col("SALARY") - col("PREV_SALARY")
+    )
+)
+
+6.10 Moving average of the last 3 records
+window_spec = (
+    Window.partition_by("PRODUCT_ID")
+    .order_by("SALE_DATE")
+    .rows_between(-2, Window.CURRENT_ROW)
+)
+
+result = df.with_column(
+    "MOVING_AVG",
+    avg("SALES").over(window_spec)
+)
+
+7. Conditional logic and derived columns
+Scenario: Categorize employees based on their salary and experience.
+CASE WHEN
+result = df.with_column(
+    "SALARY_CATEGORY",
+    when(col("SALARY") >= 100000, "HIGH")
+    .when(col("SALARY") >= 50000, "MEDIUM")
+    .otherwise("LOW")
+)
+
+Multiple conditions
+result = df.with_column(
+    "EMP_CATEGORY",
+    when(
+        (col("SALARY") > 80000) &
+        (col("EXPERIENCE") > 5),
+        "SENIOR"
+    )
+    .when(
+        (col("SALARY") > 40000) &
+        (col("EXPERIENCE") <= 5),
+        "MID_LEVEL"
+    )
+    .otherwise("JUNIOR")
+)
+
+Create derived columns
+result = df.with_column(
+    "ANNUAL_SALARY",
+    col("SALARY") * 12
+)
+
+result = result.with_column(
+    "BONUS",
+    col("SALARY") * 0.10
+)
+
+Multiple derived columns
+result = (
+    df.with_column(
+        "ANNUAL_SALARY",
+        col("SALARY") * 12
+    )
+    .with_column(
+        "BONUS",
+        col("ANNUAL_SALARY") * 0.10
+    )
+    .with_column(
+        "TOTAL_COMPENSATION",
+        col("ANNUAL_SALARY") + col("BONUS")
+    )
+)
+
+IF NULL then default, otherwise original value
+result = df.with_column(
+    "CITY",
+    coalesce(col("CITY"), lit("UNKNOWN"))
+)
+
+Date-based conditional logic
+from snowflake.snowpark.functions import (
+    current_date, datediff
+)
+result = df.with_column(
+    "DAYS_SINCE_JOINING",
+    datediff("day", col("JOIN_DATE"), current_date())
+)
+
+8. Set operations and data comparison
+Real-world scenario: Compare yesterday's source data with today's source data.
+
+8.1 UNION
+Combine two DataFrames and remove duplicate rows.
+df1 = session.table("EMPLOYEE_JAN")
+df2 = session.table("EMPLOYEE_FEB")
+result = df1.union(df2)
+
+8.2 UNION ALL
+Combine records without removing duplicates.
+result = df1.union_all(df2)
+
+8.3 INTERSECT
+Find common records - result = df1.intersect(df2)
+
+8.4 MINUS / EXCEPT
+Find records present in the first DataFrame but missing in the second.
+result = df1.subtract(df2)
+
+8.5 Compare two tables using primary keys
+Find new records:
+new_records = source.join(
+    target,
+    source["EMP_ID"] == target["EMP_ID"],
+    "anti"
+)
+
+Find records deleted from source:
+deleted_records = target.join(
+    source,
+    target["EMP_ID"] == source["EMP_ID"],
+    "anti"
+)
+
+8.6 Find changed records
+Assume EMP_ID is the primary key.
+s = source.alias("s")
+t = target.alias("t")
+
+changed_records = s.join(
+    t,
+    col("s.EMP_ID") == col("t.EMP_ID"),
+    "inner"
+).filter(
+    ~equal_null(
+        col("s.SALARY"),
+        col("t.SALARY")
+    )
+)
+
+Here, equal_null() compares values while treating two NULL values as equal.
+
+8.7 Identify INSERT, UPDATE and DELETE records
+new_records = source.join(
+    target,
+    source["EMP_ID"] == target["EMP_ID"],
+    "anti"
+)
+
+old_records = target.join(
+    source,
+    target["EMP_ID"] == source["EMP_ID"],
+    "anti"
+)
+For updates, use the changed-record comparison above.This is a common foundation for incremental ETL and CDC pipelines.
+
+9. Writing data to Snowflake tables and files
+9.1 Write as a new table
+df.write.save_as_table(
+    "EMPLOYEE_NEW",
+    mode="overwrite"
+)
+
+9.2 Append records
+df.write.save_as_table(
+    "EMPLOYEE",
+    mode="append"
+)
+
+9.3 Overwrite existing table
+df.write.save_as_table(
+    "EMPLOYEE",
+    mode="overwrite"
+)
+
+9.4 Ignore if the table exists
+df.write.save_as_table(
+    "EMPLOYEE",
+    mode="ignore"
+)
+
+
+9.5 Error if table already exists
+df.write.save_as_table(
+    "EMPLOYEE",
+    mode="errorifexists"
+)
+
+9.6 Write to CSV files
+df.write.copy_into_location(
+    "@MY_STAGE/employee/",
+    file_format_type="CSV",
+    header=True,
+    overwrite=True
+)
+
+9.7 Write to Parquet files
+df.write.copy_into_location(
+    "@MY_STAGE/employee/",
+    file_format_type="PARQUET",
+    overwrite=True
+)
+
+9.8 Write to JSON files
+df.write.copy_into_location(
+    "@MY_STAGE/employee_json/",
+    file_format_type="JSON",
+    overwrite=True
+)
+
+9.9 Write partitioned data
+df.write.partition_by("DEPARTMENT").save_as_table(
+    "EMPLOYEE_PARTITIONED",
+    mode="overwrite"
+)
+
+Note: partition_by() for save_as_table() creates Snowflake table partitions through the applicable table-writing options; for file exports, use the file writer's partitioning options where supported.
+
+------------------------------------------------------------------------------------
 80)How to refresh Materialized view??
+1. How does Snowflake refresh a Materialized View?
+When data is inserted, updated, or deleted in the base table, Snowflake detects the changes.
+
+Snowflake automatically maintains the Materialized View.
+The refresh happens in the background.
+You don't need to execute a manual REFRESH MATERIALIZED VIEW command.
+
+"In Snowflake, Materialized Views are automatically refreshed and maintained by Snowflake whenever changes occur in the underlying base table. We don't need to manually refresh them.
+Snowflake handles incremental maintenance in the background, and this maintenance consumes credits."
+
 -------------------------------------------------------------------------------------------------------------
 --to do storage(raw data gcs bucket path) integration in snowflake
 create or replace storage integration gcs_bucket_read_integration
