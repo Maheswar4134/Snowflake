@@ -5460,25 +5460,3 @@ SELECT * FROM aggregated_transactions;
 --to check history of task
 SELECT * FROM table(information_schema.task_history (task_name => 'filter_transaction_task')) order by scheduled_time
 
-64)snowpark operations --
-   importing sessions
-   creating data frame, diff ways of creating data frame??
-   filtering data
-   aggregating data
-   grouping
-   null handling
-   duplicate handling
-   joins
-   window analytical functions scenarios
-   optimization on code level
-   and list all the code and data operations on reading file level, table level.
-   Different read modes, write modes etc.
-65)what is stream and what are types of streams ?
-   Is stream can be considered a table or view? mention usecases?
-66)what are dynamic tables and how do they differ from other tables in snowfkake ?? and also mention features,
-   uses and usecases???
-67)what is view and what are types of views ?? in bq - view, MV, authorized view ,similarly what are those in Snowflake??
-68)How to refresh Materialized view??
-69)what are incrementally statefull tables 
-70) what are stateless tables??
-
