@@ -3241,6 +3241,20 @@ Example:
 ALTER TABLE CUSTOMER
 ADD SEARCH OPTIMIZATION ON EQUALITY(CUSTOMER_ID);
 
+Imagine you have a CUSTOMER table containing 10 million records.
+You want to find one customer using their CUSTOMER_ID.
+Without Search Optimization, Snowflake may need to scan many micro-partitions to find the matching record.
+With Search Optimization, Snowflake maintains a special structure called a Search Access Path.
+This helps Snowflake identify which micro-partitions might contain the required customer and skip the others.
+
+Search Optimization does not change your table data or query output. It changes how Snowflake can find the data.
+Other Search Optimization methods
+Method                      Purpose
+EQUALITY                    Searches using = and IN
+SUBSTRING                   Searches for text substrings
+GEO                         Geospatial searches
+FULL_TEXT                   Full-text search using the SEARCH function
+
 5. Materialized Views
 Precompute frequently used query results.
 CREATE MATERIALIZED VIEW SALES_SUMMARY AS
@@ -3264,6 +3278,20 @@ If the same eligible query is executed again, Snowflake may return the persisted
 
 8. Query Acceleration Service
 Can help eligible queries with large scans and selective filters or aggregations.
+Query Acceleration Service is a Snowflake feature that improves the performance of eligible queries by using additional compute resources to process parts of a query workload.
+
+In simple words:
+Imagine you run a query that takes 10 minutes to execute. Snowflake may use Query Acceleration Service to speed up the query by processing eligible portions using additional compute resources.
+Important: QAS is different from Search Optimization.
+Search Optimization: Helps find specific records faster.
+Query Acceleration Service: Helps accelerate eligible queries, especially queries involving large scans and filtering.
+
+Enable Query Acceleration
+First, enable it on your warehouse:ALTER WAREHOUSE COMPUTE_WH
+SET ENABLE_QUERY_ACCELERATION = TRUE;
+
+Optionally configure the maximum scale factor:ALTER WAREHOUSE COMPUTE_WH
+SET QUERY_ACCELERATION_MAX_SCALE_FACTOR = 8;
 
 9. Incremental data processing
 Instead of processing the entire dataset every time, process only new or changed records.
@@ -3431,15 +3459,216 @@ SELECT COUNT(*) FROM SOURCE_TABLE;
 SELECT COUNT(*) FROM TARGET_TABLE;
 ---------------------------------------------------------------------------------------------------------------------------------------------
 56)what is the difference between sql worksheet, notbook, projetcs in snowflake??
+
+1. SQL Worksheet
+Used mainly to write and execute SQL queries.
+Run SELECT, INSERT, UPDATE, DELETE, CREATE, etc.
+Check query results and execution history.
+Best for SQL development and debugging.
+
+2. Snowflake Notebook
+Interactive environment with cells.
+Supports SQL and Python.
+Useful for data analysis, visualization, machine learning, and Snowpark.
+Execute code cell by cell.
+ 
+3. Projects
+An area in Snowsight for organizing development work.
+Includes Workspaces and Notebooks.
+Workspaces let you organize SQL and other code files into folders.
+Useful for managing scripts and collaborating on projects.
+--------------------------------------------------------------------------------------------------
 57)How can you do data sharing ??
+Snowflake allows you to share data between accounts without physically copying the data.
+This is called Secure Data Sharing.
+--------------------------------------------------------------------------------------
 58)Row accesss and column based and data masking??
+A. Row-level security (Row Access Policy)
+Controls which rows a user can see.
+Example:
+Suppose an employee table contains:
+Employee    Department    Salary
+John          IT          80000
+David         HR          60000
+Smith       Finance       70000
+The IT manager should only see IT employees.
+
+CREATE OR REPLACE ROW ACCESS POLICY
+department_policy
+AS (dept STRING)
+RETURNS BOOLEAN ->
+    CURRENT_ROLE() = 'ACCOUNTADMIN'
+    OR dept = CURRENT_ROLE();
+
+Apply it:
+ALTER TABLE EMPLOYEE
+ADD ROW ACCESS POLICY department_policy
+ON (DEPARTMENT);
+
+The policy determines which rows are visible when querying.
+
+B)Column level security
+
+
+
+c)Data Masking
+Masks sensitive column values depending on the user's role or privileges.
+Example:
+Original email: john@gmail.com
+Masked email: j***@gmail.com
+SQL example:
+CREATE OR REPLACE MASKING POLICY
+email_mask AS (val STRING)
+RETURNS STRING ->
+CASE
+    WHEN CURRENT_ROLE() = 'HR_ROLE'
+    THEN val
+    ELSE 'XXXXXX'
+END;
+
+Apply the policy:
+ALTER TABLE EMPLOYEE
+MODIFY COLUMN EMAIL
+SET MASKING POLICY email_mask;
+
+Difference
+Feature               Purpose
+Row access policy     Controls which rows users see
+Column-level security Controls access to particular columns
+Masking policy        Hides or transforms sensitive column values
+----------------------------------------------------------------------------------------------
 59)Role based access control?
+RBAC stands for Role-Based Access Control.
+It means permissions are assigned to roles, and roles are assigned to users.
+Instead of granting permissions individually to every user, we create roles based on job responsibilities.
+
+Example
+Suppose a company has three departments:
+Role             Access
+ADMIN_ROLE       Full administrative access
+DEVELOPER_ROLE   Create tables, execute queries, modify data
+ANALYST_ROLE     Read-only access to tables
+
+SQL implementation
+Step 1: Create roles
+CREATE ROLE DEVELOPER_ROLE;
+CREATE ROLE ANALYST_ROLE;
+
+Step 2: Grant permissions to roles
+GRANT USAGE ON WAREHOUSE COMPUTE_WH
+TO ROLE ANALYST_ROLE;
+
+GRANT USAGE ON DATABASE SALES_DB
+TO ROLE ANALYST_ROLE;
+
+GRANT USAGE ON SCHEMA SALES_DB.PUBLIC
+TO ROLE ANALYST_ROLE;
+
+GRANT SELECT ON ALL TABLES IN SCHEMA SALES_DB.PUBLIC
+TO ROLE ANALYST_ROLE;
+
+Step 3: Assign roles to users
+GRANT ROLE ANALYST_ROLE
+TO USER JOHN;
+
+Step 4: User activates the role
+USE ROLE ANALYST_ROLE;
+
+Now John can access the objects permitted to ANALYST_ROLE.
+---------------------------------------------------------------------------------------------------------
 60)do snowflake has its own storage and what is the default path ??
-61)wheere can you check your tabls, views, tasks, stages, file formats in snowflake??
-62)what about autoscaling and machine/cluster types in snowflake?? how to set up autoscaling??
+Yes. Snowflake manages its own data storage layer.
+Snowflake uses cloud infrastructure from providers such as:
+AWS
+Microsoft Azure
+Google Cloud Platform
+Snowflake manages the underlying storage automatically. Users don't need to create or maintain storage servers.
+
+Snowflake has three main layers:
+Database Storage: Stores tables, data, and micro-partitions.
+Compute: Virtual warehouses execute queries.
+Cloud Services: Handles authentication, metadata, security, and query optimization.
+
+What is the default storage path?
+Snowflake does not expose a traditional filesystem path such as: C:\data\customers.csv (or) /snowflake/data/customers
+Instead, Snowflake manages table storage internally.
+For file loading, Snowflake provides internal stages.
+-------------------------------------------------------------------------------------------------------------------------
+61)where can you check your tables, views, tasks, stages, file formats in snowflake??
+You can find database objects in Snowsight. And, You will only see objects for which your active role has the required privileges.
+----------------------------------------------------------------------------------------------------------------------
+62)what about autoscaling and machine/cluster types in snowflake?? how to set up autoscaling??-- Answered
+Standard vs Economy scaling policy
+STANDARD: Prioritizes responsiveness and reducing query queuing.
+ECONOMY: Prioritizes reducing credit consumption.
+-----------------------------------------------------------------------------------------------------------------
 63)what is cloning? types of cloning in snowflake ?? what is usage??
+Answered
+----------------------------------------------------------------------------------------
 64)How to check who suspended, resumed/started the warehouse?
+You can check warehouse activity using:
+Query History.
+Warehouse event history.
+Account Usage views.
+
+Method 1: Query History
+In Snowsight:
+Monitoring → Query History
+You can check:
+Who executed the command.
+When it was executed.
+Which role was used.
+What SQL command was executed.
+
+SELECT
+    QUERY_ID,
+    USER_NAME,
+    ROLE_NAME,
+    QUERY_TEXT,
+    START_TIME,
+    EXECUTION_STATUS
+FROM SNOWFLAKE.ACCOUNT_USAGE.QUERY_HISTORY
+WHERE QUERY_TEXT ILIKE '%ALTER WAREHOUSE%'
+ORDER BY START_TIME DESC;
+
+Method 2: Filter for a particular warehouse
+SELECT
+    USER_NAME,
+    ROLE_NAME,
+    QUERY_TEXT,
+    START_TIME
+FROM SNOWFLAKE.ACCOUNT_USAGE.QUERY_HISTORY
+WHERE QUERY_TEXT ILIKE '%COMPUTE_WH%'
+AND QUERY_TEXT ILIKE '%ALTER WAREHOUSE%'
+ORDER BY START_TIME DESC;
+
+Method 3: Warehouse Events History
+------------------------------------------------------------------------------------------
 65)what is query hisoty and query_text??
+----What is Query History?
+Query History stores information about SQL queries executed in your Snowflake account.
+It helps you monitor and troubleshoot query execution.
+
+You can check:
+Who executed the query.
+When the query was executed.
+Which warehouse was used.
+Query execution duration.
+Query status.
+Number of rows returned.
+Credits consumed by the query.
+
+SQL query text.
+Where can you find Query History?
+In Snowsight:
+Monitoring → Query History
+
+----QUERY_TEXT is the actual SQL statement executed by a user.
+For example:SELECT *
+FROM CUSTOMERS
+WHERE COUNTRY = 'INDIA';
+
+This complete SQL statement is stored in the QUERY_TEXT column.
 ------------------------------------------------------------------------------------------------------------------------------------------------------
 66)what is the difference between LIKE and ILIKE in snowflake sql??
 In Snowflake SQL, LIKE and ILIKE are both used for pattern matching, but the main difference is case sensitivity.
@@ -3472,18 +3701,760 @@ WHERE QUERY_TEXT ILIKE '%WAREHOUSE%'
 ORDER BY START_TIME DESC;
 ------------------------------------------------------------------------------------------------------------------------------
 67)Stored procedure in snowflake and usecases ??
-68)what are streams and how do they useful ??
+ A. What is a Stored Procedure?
+A Stored Procedure is a reusable block of code stored in Snowflake that performs a specific task.
+Instead of writing and executing multiple SQL statements individually, you can put the logic inside a stored procedure and execute it whenever required.
+
+Snowflake Stored Procedures support languages such as:
+SQL (Snowflake Scripting)
+JavaScript
+Python (Snowpark)
+
+Real-time example
+Suppose you have a daily ETL process:
+Read data from the staging table.
+Remove duplicate records.
+Load records into the target table.
+Maintain audit information.
+Return execution status.
+
+Instead of executing these queries individually every day, you can create a stored procedure and call it.
+
+B. How to create a Stored Procedure?
+Let's create a simple example.
+Step 1: Create source and target tables
+
+CREATE OR REPLACE TABLE SOURCE_EMPLOYEE (
+    EMP_ID INT,
+    EMP_NAME VARCHAR(50),
+    SALARY NUMBER
+);
+
+CREATE OR REPLACE TABLE TARGET_EMPLOYEE (
+    EMP_ID INT,
+    EMP_NAME VARCHAR(50),
+    SALARY NUMBER
+);
+
+Step 2: Insert sample data
+INSERT INTO SOURCE_EMPLOYEE VALUES
+(101, 'John', 80000),
+(102, 'David', 60000),
+(103, 'Smith', 70000);
+
+Step 3: Create a Stored Procedure
+create or replace prodceudre load_employee_data()
+returns varchar
+language sql            ----Uses Snowflake Scripting
+as
+$$
+begin                           --Starts procedure logic
+INSERT INTO TARGET_EMPLOYEE
+    SELECT *
+    FROM SOURCE_EMPLOYEE;
+
+    RETURN 'Data loaded successfully'; --Returns execution message
+END; -- ends stored procedure
+$$ 
+
+Step 4: Execute the procedure
+call  load_employee_data();
+
+Step 5: Check target table
+SELECT * FROM TARGET_EMPLOYEE;
+
+C. Stored Procedure with parameters
+You can also pass values dynamically.
+For example, suppose you want to load only employees belonging to a particular department.
+CREATE OR REPLACE PROCEDURE
+LOAD_DEPARTMENT_DATA(DEPT VARCHAR)
+RETURNS VARCHAR
+LANGUAGE SQL
+AS
+$$
+BEGIN
+
+    INSERT INTO TARGET_EMPLOYEE
+    SELECT EMP_ID, EMP_NAME, SALARY
+    FROM SOURCE_EMPLOYEE
+    WHERE DEPARTMENT = :DEPT;
+
+    RETURN 'Department data loaded';
+
+END;
+$$;
+
+Execute:
+CALL LOAD_DEPARTMENT_DATA('IT');
+Here, DEPT is a parameter passed to the stored procedure.
+
+D. What are the use cases of Stored Procedures?
+ETL automation: Execute multiple transformation and loading statements.
+Data validation: Check whether records satisfy business rules.
+Error handling: Handle errors using exception blocks.
+Audit logging: Maintain execution status, timestamps, and record counts.
+Incremental loading: Load only newly inserted or modified records.
+Dynamic SQL: Build and execute SQL statements dynamically.
+Data maintenance: Perform cleanup and archival operations.
+-------------------------------------------------------------------------------------------------------------------
+68)what are streams and how do they useful ?? Is stream can be considered a table or view? mention usecases?
+A. What is a Stream?
+A Stream in Snowflake is a Change Data Capture (CDC) object.
+It tracks changes made to a source table, such as:
+INSERT – New records inserted.
+UPDATE – Existing records modified.
+DELETE – Existing records deleted.
+
+Instead of processing the entire source table every time, a Stream allows you to process only the changes.
+
+Real-time project example
+Suppose you have an e-commerce application.
+Customers place orders throughout the day.
+Your source table receives:
+New orders.
+Updated order statuses.
+Deleted or cancelled records.
+You don't want to reload the entire orders table every time.
+Instead, you create a Stream on the source table and process only the changed records.
+
+B. Is a Stream a table or a view?
+This is a very important interview question.
+A Stream is neither a normal table nor a normal view. It is a separate Snowflake database object.
+However, you can query a Stream using a SELECT statement, similar to a table.
+
+SELECT * FROM ORDERS_STREAM;
+
+C. Types of Streams in Snowflake
+There are three commonly discussed stream types.
+1. Standard Stream
+Tracks:
+INSERT
+UPDATE
+DELETE
+
+This is the most commonly used Stream for CDC.
+CREATE OR REPLACE STREAM ORDERS_STREAM
+ON TABLE ORDERS;
+
+2. Append-Only Stream
+Tracks only inserted rows.It ignores updates and deletes.
+CREATE OR REPLACE STREAM ORDERS_APPEND_STREAM
+ON TABLE ORDERS
+APPEND_ONLY = TRUE;
+
+Use cases:
+Processing newly inserted transactions.
+Processing incoming event records.
+Append-only data ingestion pipelines.
+
+3. Insert-Only Stream
+Designed for external tables.It tracks inserted rows rather than the full set of changes tracked by a standard Stream.
+CREATE OR REPLACE STREAM EXT_ORDERS_STREAM
+ON EXTERNAL TABLE EXT_ORDERS
+INSERT_ONLY = TRUE;
+
+E. How do you load Stream data into a target table? -: Use MERGE to process the Stream
+
+MERGE INTO TARGET_ORDERS T
+USING (
+    SELECT *
+    FROM ORDERS_STREAM
+    WHERE METADATA$ACTION = 'INSERT'
+) S
+ON T.ORDER_ID = S.ORDER_ID
+
+WHEN MATCHED THEN
+    UPDATE SET
+        T.CUSTOMER_NAME = S.CUSTOMER_NAME,
+        T.AMOUNT = S.AMOUNT,
+        T.STATUS = S.STATUS
+
+WHEN NOT MATCHED THEN
+    INSERT (
+        ORDER_ID,
+        CUSTOMER_NAME,
+        AMOUNT,
+        STATUS
+    )
+    VALUES (
+        S.ORDER_ID,
+        S.CUSTOMER_NAME,
+        S.AMOUNT,
+        S.STATUS
+    );
+Step 3: Check the target table
+
+ What are the real-time use cases of Streams?
+Incremental ETL: Process only newly inserted or modified records.
+CDC pipelines: Capture changes from source tables.
+SCD Type 1: Update existing records with the latest values.
+SCD Type 2: Maintain historical versions of changed records.
+Data synchronization: Synchronize source and target tables.
+Audit pipelines: Capture data changes for downstream processing.
+Automated processing: Combine Streams with Tasks to process changes automatically.
+
+Streams + Tasks
+This combination is very important in Snowflake interviews.
+Stream identifies changed records.
+Task automatically executes SQL at a scheduled time or when a condition is met.
+Stored Procedure can perform complex ETL operations.
+
+eg:
+CREATE OR REPLACE TASK PROCESS_ORDERS_TASK
+WAREHOUSE = COMPUTE_WH
+SCHEDULE = '1 MINUTE'
+WHEN SYSTEM$STREAM_HAS_DATA('ORDERS_STREAM')
+AS
+CALL LOAD_ORDERS_PROCEDURE();
+
+---------------------------------------------------------------------------------------------------------------------------
 69)streamlit in snowflake and how to integrate it??usage??
-70)what is task and different types of tasks i snowflake??
+
+A. What is Streamlit?
+Streamlit is an open-source Python framework used to create interactive web applications, dashboards, and data visualization applications.
+Snowflake provides a feature called Streamlit in Snowflake, which allows you to build and run Streamlit applications directly within Snowflake.
+You don't need to move your Snowflake data to an external application just to build a dashboard.
+
+B. How does Streamlit work with Snowflake?
+The architecture is simple:
+Snowflake stores your data in tables.
+You write Python code using Streamlit.
+The Streamlit application connects to Snowflake.
+It executes SQL queries against Snowflake.
+Results are displayed as tables, charts, metrics, and interactive dashboards.
+Snowflake manages the application's infrastructure and access using its security model.
+
+C. How to create a Streamlit application in Snowflake?
+Let's build a small employee dashboard.
+
+Step 1: Create an employee table
+Step 2: Insert sample data
+
+Step 3: Open Snowsight
+Navigate to:
+Snowsight → Workspaces → Open Workspace → + Add new → Streamlit app
+Snowflake creates a starter application with a Python file called streamlit_app.py.
+You can write your Python code in this file and run the application.
+
+D. Python code for Streamlit (look at sample code)
+Let's create a simple dashboard that displays employee information.
+
+F. How does Streamlit integrate with Snowflake?
+There are two important components:
+1. Snowpark Python
+Snowpark provides Python APIs to interact with Snowflake data.
+
+eg:
+session = get_active_session()
+df = session.table("EMPLOYEE")  --Here, you are accessing a Snowflake table using Snowpark.
+
+2. Streamlit-Streamlit creates the user interface.
+For example:
+st.title("Employee Dashboard")
+st.dataframe(df.to_pandas())
+
+Here, Streamlit displays the Snowflake data in a dashboard.
+
+Snowflake supports two runtime environments:
+
+Runtime                    Explanation
+Warehouse runtime          Runs application code using a virtual warehouse
+Container runtime          Runs application code using Snowpark Container Services on a compute pool
+In the container runtime, the application compute and query warehouse are separate.
+
+-----------------------------------------------------------------------------------------
+70)what is task and different types of tasks i snowflake??- Answered
+-------------------------------------------------------------------------------------
 71)what are incrementally updated stateful tables and what are stateless tables??
+First, understand two important terms:
+Stateful: The system maintains information about previous processing, changes, or execution state.
+Stateless: The system does not depend on maintaining its own previous processing state to produce a result.
+In Snowflake, these terms are useful when discussing incremental data processing and pipeline design. They are not separate standard table types that you create using CREATE TABLE.
+
+A. Incrementally updated stateful processing
+In this approach, Snowflake maintains processing state or progress between executions.
+
+For example, consider a customer table: Initial source data 4 records
+Suppose you process these records into a target table.Later, two new records arrive:
+Instead of processing all five records again, an incremental process identifies and processes only the new changes.
+Examples of Snowflake features that maintain or use processing state:
+Streams maintain an offset to track consumed changes.
+Dynamic Tables maintain materialized results and refresh progress.
+Tasks maintain execution history and scheduling state.
+
+B. Stateless processing
+A stateless transformation calculates its output from the input data without relying on its own previous output or a saved processing offset.
+Every execution evaluates the query against the current source data.It doesn't require a previously saved batch ID or Stream offset.
+-----------------------------------------------------------------------------------------------
 72)Look into chron expression for tasks, streams??
-73)How to automate stream/ task to get to resume state??
-74)what are dynamic tables ??
-75)what are multiple parameters or options that we can pass while creating dynamic tables like - TARGET_LAG = DOWNSTREAM
-76)Difference between compute cluster/virtual warehouse/compute nodes and list the hierarchy of compute recources in snwoflkake??
-77)What is horizon context and how does it work and how metadata management is happening in snowflake??
-78)Syntax and usecase for fail safe and time travel and data sharing???
+CRON expressions are used to schedule Snowflake Tasks, not Streams.
+A Stream tracks data changes. A Task can be scheduled using a CRON expression to process those changes.
+A. What is CRON?
+CRON is a scheduling expression used to execute a task at a particular time or frequency.
+Snowflake supports this format:
+USING CRON <minute> <hour> <day_of_month> <month> <day_of_week> <timezone>
+
+C. How to create a Task using CRON?
+CREATE OR REPLACE TASK DAILY_EMPLOYEE_TASK
+WAREHOUSE = COMPUTE_WH
+SCHEDULE =
+'USING CRON 0 2 * * * Asia/Kolkata'
+AS
+CALL SP_LOAD_EMPLOYEE(); and Enable the Task: resume it by using alter command
+
+D. Difference between CRON and interval scheduling
+Snowflake supports two common scheduling approaches.
+
+1. Interval-based scheduling
+CREATE TASK MY_TASK
+WAREHOUSE = COMPUTE_WH
+SCHEDULE = '5 MINUTE'
+AS
+CALL MY_PROCEDURE();   ---Runs on a five-minute schedule.
+
+2. CRON-based scheduling
+CREATE TASK MY_TASK
+WAREHOUSE = COMPUTE_WH
+SCHEDULE = 'USING CRON 0 2 * * * Asia/Kolkata'
+AS
+CALL MY_PROCEDURE(); --Runs daily at 2 AM IST.
+
+E. Can we use Streams with Tasks?
+Yes. This is a very common Snowflake ETL architecture.
+CREATE OR REPLACE TASK STREAM_PROCESS_TASK
+WAREHOUSE = COMPUTE_WH
+WHEN SYSTEM$STREAM_HAS_DATA('ORDERS_STREAM')
+AS
+CALL PROCESS_ORDERS();
+
+Here:
+Stream tracks source changes.
+SYSTEM$STREAM_HAS_DATA() checks whether the Stream has unconsumed changes.
+Task runs when the condition is satisfied.
+Stored Procedure processes the changes.
+Notice that this example does not use a CRON schedule. It uses a Stream-based condition.
 ---------------------------------------------------------------------------------------------------------
+73)How to automate stream/ task to get to resume state??
+First, understand one important difference:
+A Stream does not have a RESUME or SUSPEND state like a Task.
+A Task is created in a SUSPENDED state by default.
+You must resume the Task to activate its scheduled or triggered execution.
+Once activated, Snowflake automatically executes it when its schedule or trigger condition is met.
+
+A. Example: Automate Stream + Task
+Suppose new employee records are continuously arriving in a staging table.
+You want:
+Stream to capture new records.
+Task to check whether new records are available.
+Task to execute automatically when changes are detected.
+Stored Procedure to process the records.
+
+Step 1: Create a source table
+Step 2: Create a Stream
+Step 3: Create a target table
+Step 4: Create a Task
+Step 5: Resume the Task
+Step 6: Insert new data
+Step 7: Check the target table
+
+B. How to automatically resume an entire Task Graph?
+Suppose you have multiple dependent Tasks:
+TASK_1: Extract data.
+TASK_2: Transform data.
+TASK_3: Load data.
+You can use:
+SELECT SYSTEM$TASK_DEPENDENTS_ENABLE(
+    'TASK_1'
+);
+---------------------------------------------------------------------------------------------------
+74)what are dynamic tables and how do they differ from other tables in snowfkake ?? and also mention features,
+   uses and usecases???
+A. What is a Dynamic Table?
+A Dynamic Table is a Snowflake table that automatically refreshes its data based on a SQL query and a specified freshness requirement called TARGET_LAG.
+You define:
+What data you want.
+Which source tables to read.
+How fresh the data should be.
+Which warehouse should execute the refresh.
+
+Snowflake automatically manages the refresh process.
+Unlike regular tables, you don't need to manually write INSERT or MERGE statements to keep the Dynamic Table updated.
+
+Real-time example
+Suppose you have an employee source table.
+You want a cleaned employee table where:
+Employee names are uppercase.
+Only employees with salary greater than 50000 are included.
+Data is kept reasonably fresh.
+
+You can create a Dynamic Table.
+
+CREATE OR REPLACE DYNAMIC TABLE
+EMPLOYEE_DYNAMIC
+TARGET_LAG = '5 MINUTES'
+WAREHOUSE = COMPUTE_WH
+REFRESH_MODE = INCREMENTAL
+AS
+SELECT
+    EMP_ID,
+    UPPER(EMP_NAME) AS EMP_NAME,
+    DEPARTMENT,
+    SALARY
+FROM EMPLOYEE_SOURCE
+WHERE SALARY > 50000; --Now Snowflake automatically refreshes the Dynamic Table as source data changes.
+
+D. Important features of Dynamic Tables
+Automatic refresh: Snowflake manages refresh scheduling.
+Incremental refresh: Processes changed data when supported.
+Full refresh: Recalculates the complete result.
+Target lag: Controls the desired data freshness.
+Pipeline management: Automatically manages dependencies between Dynamic Tables.
+Atomic refresh: Users do not see partially refreshed results.
+Warehouse integration: Uses a specified warehouse for refresh compute.
+Monitoring: You can check refresh history and current scheduling status.
+
+E. Use cases of Dynamic Tables
+ETL and ELT pipelines.
+Bronze, Silver, and Gold transformations.
+Data cleansing.
+Aggregation and reporting.
+Incremental data processing.
+Data marts.
+Customer analytics.
+Dashboard data preparation.
+-----------------------------------------------------------------------------------------------------------
+75)what are multiple parameters or options that we can pass while creating dynamic tables like - TARGET_LAG = DOWNSTREAM
+A. TARGET_LAG
+Specifies how fresh the Dynamic Table data should be compared with the source data.
+There are two main options:
+1. Time-based TARGET_LAG
+TARGET_LAG = '5 MINUTES'
+This tells Snowflake to try to keep the Dynamic Table within five minutes of the source data.
+
+other eg's:
+TARGET_LAG = '1 MINUTE'
+TARGET_LAG = '30 MINUTES'
+TARGET_LAG = '1 HOUR'
+TARGET_LAG = '1 DAY'
+
+2. TARGET_LAG = DOWNSTREAM
+This is a very important concept.
+It means:
+Do not independently schedule this Dynamic Table. Refresh it when a downstream Dynamic Table needs updated data.
+Let's understand with an example.
+Suppose you have three Dynamic Tables:
+
+Here is what happens:
+Bronze receives raw data.
+Silver depends on Bronze.
+Gold depends on Silver.
+Gold has a 10-minute freshness target.
+Snowflake coordinates the upstream refreshes when Gold needs fresh data.
+Bronze and Silver don't need independent freshness schedules.
+This helps avoid unnecessary refreshes.
+
+Important: If a Dynamic Table has TARGET_LAG = DOWNSTREAM and no downstream consumer, it will not refresh automatically.
+
+REFRESH_MODES:::
+INCREMENTAL: When a small portion of the source changes between refreshes and the query supports incremental processing.
+FULL: When most source data changes or the query is not supported for incremental refresh.
+ADAPTIVE: When you want Snowflake to adapt between incremental processing and reinitialization.
+AUTO: When you want Snowflake to resolve the mode during creation.
+CUSTOM_INCREMENTAL: For advanced transformations requiring custom MERGE or INSERT logic.
+
+D. INITIALIZE
+Controls when the initial population of the Dynamic Table happens.
+Common options:
+INITIALIZE = ON_CREATE  - Initializes the Dynamic Table when it is created.
+
+INITIALIZE = ON_SCHEDULE - Defers initialization to its scheduled refresh process.
+This is useful when you want to control when the initial, potentially expensive, data processing occurs.
+
+E. SCHEDULER
+Controls whether Snowflake automatically schedules Dynamic Table refreshes.
+SCHEDULER = ENABLE  --Enables automatic scheduling.
+SCHEDULER = DISABLE --Disables Snowflake-managed scheduling so that an external orchestrator or manual refresh workflow can manage refreshes.
+
+Other useful options
+Parameter        Purpose
+COMMENT          Adds a description to the Dynamic Table
+CLUSTER BY       Defines clustering keys for data organization
+COPY GRANTS      Copies applicable grants when replacing an existing object
+TAG              Adds metadata tags for classification and governance
+INITIALIZE      Controls initial population timing
+
+CREATE OR REPLACE DYNAMIC TABLE
+DT_EMPLOYEE
+TARGET_LAG = '10 MINUTES'
+WAREHOUSE = COMPUTE_WH
+REFRESH_MODE = INCREMENTAL
+INITIALIZE = ON_CREATE
+AS
+SELECT
+    EMP_ID,
+    UPPER(EMP_NAME) AS EMP_NAME,
+    DEPARTMENT,
+    SALARY
+FROM EMPLOYEE_SOURCE;
+
+To check refresh history:
+SELECT *
+FROM TABLE(
+    INFORMATION_SCHEMA.DYNAMIC_TABLE_REFRESH_HISTORY(
+        NAME => 'DT_EMPLOYEE'
+    )
+);
+-----------------------------------------------------------------------------------------------------------
+76)Difference between compute cluster/virtual warehouse/compute nodes and list the hierarchy of compute recources in snwoflkake??
+Answered
+--------------------------------------------------------------------------------------------------------------
+77)What is horizon context and how does it work and how metadata management is happening in snowflake??
+First, understand two terms:
+Horizon Catalog: Snowflake's governance and data catalog capabilities for discovering, understanding, and governing data assets.
+Horizon Context: A governed context layer that collects metadata, adds business meaning, and makes trusted information available to people, BI tools, and AI agents.
+
+A. What is Snowflake Horizon Context?
+Imagine your organization has thousands of tables:
+CUSTOMER
+EMPLOYEE
+SALES
+ORDERS
+TRANSACTIONS
+
+A user may see a table called CUSTOMER, but may not know:
+What does this table contain?
+Who owns this table?
+Which columns contain sensitive information?
+Which dashboard uses this table?
+Where did the data originate?
+Is this an approved or trusted dataset?
+Horizon Context helps provide this information.
+It connects technical metadata with business context.
+
+B. How does Horizon Context work?
+There are three major stages.
+
+1. Collect
+Snowflake collects information from different sources.
+Examples:
+Database and schema information.
+Table and column definitions.
+Query history.
+Data lineage.
+Pipeline definitions.
+BI dashboards and external data platforms through supported connectors.
+
+2. Enrich
+It adds business meaning to the technical metadata.
+For example:
+Suppose you have this table:CUSTOMER_DETAILS
+
+Technical metadata:
+Column        Data type
+CUSTOMER_ID   NUMBER
+CUSTOMER_NAME VARCHAR
+EMAIL         VARCHAR
+SALARY        NUMBER
+
+Business context could include:
+CUSTOMER_ID: Unique customer identifier.
+EMAIL: Personally identifiable information.
+SALARY: Confidential information.
+Table owner: Customer Analytics Team.
+Classification: Sensitive.
+Snowflake supports features such as tags, descriptions, semantic views, and lineage to enrich this information.
+
+3. Activate
+The collected and enriched information becomes useful to:
+Data engineers.
+Data analysts.
+BI applications.
+Cortex Analyst.
+Cortex Agents.
+Other AI applications.
+
+For example, an AI agent can use business definitions to identify the correct sales dataset rather than guessing based only on table names.
+
+C. What are the important features of Horizon?
+Feature                              Purpose
+Data Discovery             Find relevant tables and datasets
+Data Lineage           Understand where data comes from and where it goes
+Data Classification        Identify sensitive data
+Data Governance           Apply access and governance policies
+Semantic Views          Define business metrics and relationships
+Data Quality Context      Understand data quality information
+Metadata Management          Organize technical and business metadata
+AI Context                Provide trusted information to AI applications
+
+D. What is Metadata Management in Snowflake?
+Metadata means data about data.
+For example, consider this table:
+CREATE TABLE EMPLOYEE (
+    EMP_ID INT,
+    EMP_NAME VARCHAR(100),
+    SALARY NUMBER
+);
+
+actual data consists of records and 
+Metadata describes the table itself:
+Table name: EMPLOYEE.
+Database
+---------------------------------------------------------------------------------------------------------------------------------
+78)Syntax and usecase for fail safe and time travel and data sharing???- Answered
+---------------------------------------------------------------------------------------------------------
+79)snowpark operations --
+   We'll follow an end-to-end learning sequence:
+Snowpark setup and session creation.
+Creating DataFrames in different ways.
+Reading files and Snowflake tables.
+Selecting, filtering, sorting and transforming data.
+Null handling and duplicate handling.
+Grouping and aggregations.
+All important join scenarios.
+Window analytical functions.
+Conditional logic and derived columns.
+Set operations and data comparison.
+Writing data to tables and files.
+File formats, read modes and write modes.
+Optimization techniques.
+Real-world ETL scenarios and interview coding questions.
+
+1. Snowpark Python – Imports and setup
+1.1 Install Snowpark
+pip install snowflake-snowpark-python
+
+For Pandas integration:  pip install "snowflake-snowpark-python[pandas]"
+
+1.2 Import necessary libraries
+These are the commonly used imports in Snowpark projects.
+from snowflake.snowpark import Session
+from snowflake.snowpark import DataFrame
+from snowflake.snowpark import Row
+
+from snowflake.snowpark.functions import (
+col,lit, when,iff,coalesce,is_null,is_not_null,count,count_distinct,sum,avg,min max,upper,lower,trim,ltrim,rtrim,concat,concat_ws,substring,length,regexp_replace,regexp_substr,to_date,to_timestamp,current_date,
+current_timestamp,dateadd,datediff,year,month,day,row_number,rank,dense_rank,lag,lead,first_value,last_value,ntile,abs,round,floor,ceil,greatest,least,array_construct,object_construct,sql_expr)
+
+from snowflake.snowpark.window import Window
+
+from snowflake.types import (StructType,StructField,StringType,IntegerType,FloatType,DateType,TimestampType
+You don't need every import in every project. Import only the functions required.)
+
+1.3 Create a Snowpark session
+Method 1: Using Python dictionary
+connection_parameters = {
+    "account": "YOUR_ACCOUNT",
+    "user": "YOUR_USERNAME",
+    "password": "YOUR_PASSWORD",
+    "role": "SYSADMIN",
+    "warehouse": "COMPUTE_WH",
+    "database": "TEST_DB",
+    "schema": "PUBLIC"
+}
+
+session = Session.builder.configs(
+    connection_parameters
+).create()
+
+Method 2: Using Snowflake connection configuration 
+session = Session.builder.configs({
+    "connection_name": "myconnection"
+}).create()
+
+This uses a configured connection, commonly stored in Snowflake's connections.toml.
+
+Method 3: Using environment variables
+import os
+session = Session.builder.configs({
+    "account": os.environ["SNOWFLAKE_ACCOUNT"],
+    "user": os.environ["SNOWFLAKE_USER"],
+    "password": os.environ["SNOWFLAKE_PASSWORD"],
+    "warehouse": "COMPUTE_WH",
+    "database": "TEST_DB",
+    "schema": "PUBLIC"
+}).create()
+
+Check session information
+print(session.get_current_database())
+print(session.get_current_schema())
+print(session.get_current_warehouse())
+print(session.get_current_role())
+
+Execute SQL using session
+session.sql("SELECT CURRENT_DATABASE()").show()
+
+session.sql("""
+    SELECT *
+    FROM EMPLOYEE
+""").show()
+
+Close session - session.close()
+----------
+2. Creating DataFrames – Different methods
+data = [
+    (1, "John", "IT", 60000, "Bangalore", 4),
+    (2, "David", "HR", 45000, "Chennai", 5),
+    (3, "Smith", "IT", 75000, "Bangalore", 4),
+    (4, "Mike", "IT", 90000, "Hyderabad", None),
+    (5, "Sara", "HR", 55000, "Chennai", None),
+    (6, "Alex", "Finance", 65000, "Mumbai", 5),
+    (7, "John", "IT", 60000, "Bangalore", 4)
+]
+
+columns = [
+    "EMP_ID",
+    "EMP_NAME",
+    "DEPT",
+    "SALARY",
+    "CITY",
+    "MANAGER_ID"
+]
+df = session.create_dataframe(data, schema=columns)
+df.show()
+
+2.2 Create DataFrame using Row
+data = [
+    Row(EMP_ID=1, EMP_NAME="John", SALARY=60000),
+    Row(EMP_ID=2, EMP_NAME="David", SALARY=45000)
+]
+df = session.create_dataframe(data)
+df.show()
+
+2.3 Create DataFrame using Pandas
+import pandas as pd
+
+pdf = pd.DataFrame({
+    "EMP_ID": [1, 2, 3],
+    "EMP_NAME": ["John", "David", "Smith"],
+    "SALARY": [60000, 45000, 75000]
+})
+df = session.create_dataframe(pdf)
+df.show()
+
+2.4 Create DataFrame using SQL query
+df = session.sql("""
+    SELECT EMP_ID, EMP_NAME, SALARY
+    FROM EMPLOYEE
+    WHERE SALARY > 50000
+""")
+df.show()
+
+2.5 Create DataFrame using existing table
+Fully qualified table: df = session.table("TEST_DB.PUBLIC.EMPLOYEE")
+
+2.6 Create DataFrame using values
+df = session.sql("""
+    SELECT *
+    FROM VALUES
+    (1, 'John', 60000),
+    (2, 'David', 45000),
+    (3, 'Smith', 75000)
+    AS T(EMP_ID, EMP_NAME, SALARY)
+""")
+----------------------------------------------------------------------------------------------------------------------
+
+80)How to refresh Materialized view??
+-------------------------------------------------------------------------------------------------------------
 --to do storage(raw data gcs bucket path) integration in snowflake
 create or replace storage integration gcs_bucket_read_integration
 type = external_stage
@@ -3763,8 +4734,6 @@ SELECT * FROM aggregated_transactions;
 --to check history of task
 SELECT * FROM table(information_schema.task_history (task_name => 'filter_transaction_task')) order by scheduled_time
 
-
-63)Difference between query wh(EG: Compute_WH) and Notebook WH?
 64)snowpark operations --
    importing sessions
    creating data frame, diff ways of creating data frame??
