@@ -1,0 +1,181 @@
+-----DBT Interview questions ---------------------------
+1.what is dbt and explain its architecture in details
+2.what is dbt core and dbt cloud?
+3.how to integrate with snowfkake/bigquery/aure synapse/ redshift and other platforms etc.??
+4.what are different connections that dbt can integrate with??
+PostgreSQL
+Snowflake
+Redshift
+BigQuery
+Databricks
+Apache Spark
+Starburst
+Trino compatible
+Synapse
+Fabric
+Athena
+Teradata
+ClickHouse
+here, you cannot connect to any datasource and any OLTP systems,salesforce, my sql server because dbt is built in such a way it lives on top of your warehouse.
+5.what is develop, deployy
+6.How github integration??
+7.what is dbt project structure in github
+8.what is .gitkeep ?
+9.what is gitignore
+10.what does dbt-project.yml contains intitally??
+# Name your project! Project names should contain only lowercase characters
+# and underscores. A good package name should reflect your organization's
+# name or the intended use of these models
+name: 'my_new_project'
+version: '1.0.0'
+config-version: 2
+
+# This setting configures which "profile" dbt uses for this project.
+profile: 'default'
+
+# These configurations specify where dbt should look for different types of files.
+# The `model-paths` config, for example, states that models in this project can be
+# found in the "models/" directory. You probably won't need to change these!
+model-paths: ["models"]   
+analysis-paths: ["analyses"]
+test-paths: ["tests"]
+seed-paths: ["seeds"]
+macro-paths: ["macros"]
+snapshot-paths: ["snapshots"]
+
+target-path: "target"  # directory which will store compiled SQL files
+clean-targets:         # directories to be removed by `dbt clean`
+  - "target"
+  - "dbt_packages"
+
+
+# Configuring models
+# Full documentation: https://docs.getdbt.com/docs/configuring-models
+
+# In dbt, the default materialization for a model is a view. This means, when you run 
+# dbt run or dbt build, all of your models will be built as a view in your data platform. 
+# The configuration below will override this setting for models in the example folder to 
+# instead be materialized as tables. Any models you add to the root of the models folder will 
+# continue to be built as views. These settings can be overridden in the individual model files
+# using the `{{ config(...) }}` macro.
+
+models:
+  my_new_project:
+    # Applies to all files under models/example/
+    example:
+      +materialized: table
+	  
+11)what does gitignore consists??
+# you shouldn't commit these into source control
+# these are the default directory names, adjust/add to fit your needs
+target/
+dbt_packages/
+logs/
+
+12)what is readme.md file consists and what is the use of readme.md file??
+13)Jinja templating - what is it, how it can be useful in dbt??
+14)what are these below folders and what is their individual usage and significance??
+model-paths: ["models"]   
+analysis-paths: ["analyses"]
+test-paths: ["tests"]
+seed-paths: ["seeds"]
+macro-paths: ["macros"]
+snapshot-paths: ["snapshots"]
+14)what is target folder and what are the json files it contains and what is thrir use ??
+eg:graph_summary.json, manifest.json
+15)what is yaml and how its structure and whats its significance in dbt???
+16)what does A, M etc describes which is attached left side to folders like test, models etc??
+A - Newly added to dbt project but not with github. this is concept of 
+M - Modified
+17)What is model
+18)Explain dbt commands like dbt run, dbt build ,dbt test, dbt packaage etc list all them and give me practical examples for it with input and output results.?
+19)Naming convention best practises for project name, folder names, sql file names etc??
+20)How dbt maintains catalog and metadata??
+21)what does target table contains , like compiled and other files??
+22)Know all commands in compile and build secction like run model, test bodel, build model and run model + upstream, downstream etc
+23)command history, lineage, compiled code etc in UI?
+24)after writing a sql file and executing it in dbt will create a table or view in snowflake warehouse and how does it do it??
+25)And default is view for above question??
+26)If you change exisitng sql model file name and execute it, what happens??will it create a new view in snwoflake??
+27)when you modify existing code in  model sql file, will it create a new view by keeping exisitng view results as it is??
+28)can we rename dbt_project.yml filee?? - NO
+29) can we rename models folder name to someother and if not changing that in dbt_pojrtcs.yml , yiu cannot see build option enabled.
+30)yaml commands and indentation
+31)How to sync your project to github??
+32)Git hub commands -- pull from main, why will we do that??
+33)Difference between dbt cloud and dbt core??
+34)what are all the warehouses we can integrate with dbt??
+35)can we consider a model as table or a view?
+36)the dbt sql will not save in snowflake evem after we saving the file??
+    saving the file is just saving your progress locally in dbt , if you want that changes to be reflected in snowflake , then you should click on ""build run"".
+37)DBT refresh entire data for every run??
+38)what are threads in dbt while configuting a project ?? and what are the default no of threads that we get when we are creating a new project??
+39)If we are designing a data lakehouse lets say 20 tbales , copy from sql server to snowflake, how it will look like etl  end to end.first full load and later incremantal,
+consider its medallion architecture(bronze, silver and gold layers)??
+40)How to sync snowflake dbt object with dbt models , once the model is renamed, cam we see both old and new data and code??
+41)How to resolve conflicts when multipe people are working on the same file?? - mostly we work on same project and not on same file , but we work on different different features
+42)can we do all the updations/transformations that we are doing it in dbt?? - yes you can.but that is how you are not writing code 
+43)If I am able to write code and updations transformarion in snowfkake itself why I need to use dbt??what are the reasons for it, what are the best practoses??
+44)Snowflake dynamic tables kills dbt models?? because, they are also doing refresh everytime, give good and convinced exalanation??
+45)How dbt is running? is it using the same compute from the snowflake??
+46)how dbt runs in the background--> compiling dbt code and converting it to sql code , in the backedn it is using snowfkake api and it is sending that queires/code into that APi 
+becase of those API are running inside/with the help of  the warehouse --> explain this with clear understanding.
+47)we are writing transformatin in databricks notebook also, how it is different from dbt?? -- since dbt only works on structured data, give this detailed info.
+48)synchronous and asynchronous queries in dbt??
+49)how dependency management is happending in dbt??
+50)Does dbt does data processing ?? if yes, is it parallel processing ??
+51)what is aribyte, fivetran etc?
+52)indexing
+53)when we run a model in dbt, what is the name of the snowfkake table/view?? - the same model sql file name. explain in detailed
+54)why cant we write the daat residing in gitignore to github and what stuff we can have it in gitignore??
+55)command to run all models at once ?
+56)when you done materialized = 'table' in dbt-project.yml , what is the default table it is got created??
+57) when you run any model, it just compiles or it also builds them?
+58)what is properties.yml in models folder and what is its use ??
+59)what if already some of the tables are alreaby build and you have cretaed a new sql file and ran dbt run , now what will happen to the existing tables or views?will they
+get refreshed and its like entire full load??
+60)what is materialization and types of materialization in dbt - eg: incremental , ephemeral etc??
+61)How many ways to configure materialization type like table/view in dbt?? - you can mention dbt-projet.yml , properties.yml(models folder), config in same model.sql file etc?? or can we 
+do both?? - yes
+62)what is data model? different types of data modelling? what is LDM, PDM ect??
+63)optimization tecniques or methods in dbt ??
+64)is dbt case sensitive or case insensitive???
+65)If we are doing any aggregation or some sort of transformation , do we need to provide colum alias, is it mandatory and is that not required in 1-1 mapping/transformation
+   of a column??
+   eg:is valid SQL, but it can cause problems in dbt if the model materialization or generated SQL expects explicit column names.
+   SELECT MAX(age) AS max_age,name,country FROM users GROUP BY name,country
+67)describe this command 
+   dbt run --select users_tbl_agg `--show-all-deprecations`
+68)why we are using properties.yml --? because, if we want to change models config/materialization , you can just change here.istead of going to all the model sql files .expalin??
+69)what is the sources in priperties.yml and what are the necessary parameters like db name, schema name ?? because, its not a good practose tp  write fully qualified anme in models
+sql file.?? - because might be prevention of hardcoding??
+70)query to read data from sources??
+71)what are tags in dbt?list different tags and usage.
+72)why dont we use primary keys in datawarehouses??
+73)does snowflakes uses indexing and if not clusterng keys how it will help??
+74)Earlier we have materialized a model to table and later we want to chaneg it to view, will the earlier created tbale will be dropped/deleted from snwoflake warehouse?? -
+   its converted to a view and the actual/previous data remains as it is .
+75)what if we dont have github to intreagate with dbt??whata re the alterbnate options??
+76)
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+  
