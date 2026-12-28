@@ -156,7 +156,16 @@ sql file.?? - because might be prevention of hardcoding??
 74)Earlier we have materialized a model to table and later we want to chaneg it to view, will the earlier created tbale will be dropped/deleted from snwoflake warehouse?? -
    its converted to a view and the actual/previous data remains as it is .
 75)what if we dont have github to intreagate with dbt??whata re the alterbnate options??
-76)
+76)can we create seperate properties.yml files for seperate data layers??
+77)what are the multiple config optiosn we can have for configuring models and others??
+78)is it a bad practise to keep + in front of +materialized, in which cases we can use such +materialized , like if we have folder name a s materialized??
+79)How many nof of sources we can mention in prperties.yml file??
+80)what is seed?whats its use and mention usecase??and how can be they referenced??
+   csv files
+moving your csv files from dbt project to warehouse, why we are moving csv files??
+81)list all dbt commands (go through the notes/pdf by sahil)??
+82)In dbt we dont have uplaod option , we need to copy paste the contents in seeds ??why is it a??
+
 
 
 
