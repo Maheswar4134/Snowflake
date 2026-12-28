@@ -203,6 +203,11 @@ then it might be issue.
 108)if scehma eveloution happens and only one table and its is select * from tbale name --> then it wont affect and if you are selecting particular columna dn that 
 column dropped in source, then its failed. if there is downstream then first scenario only it fails.
 109)How testing and reconcillation can be done??
+110)how jobs are scheduled using dbt and snowflake??
+111)what is jinja templating and what is its use and significance in dbt???
+112)how variables defined in jinja and spaces can be handled???
+
+
 
 
 
