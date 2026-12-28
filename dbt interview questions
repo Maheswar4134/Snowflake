@@ -165,6 +165,19 @@ sql file.?? - because might be prevention of hardcoding??
 moving your csv files from dbt project to warehouse, why we are moving csv files??
 81)list all dbt commands (go through the notes/pdf by sahil)??
 82)In dbt we dont have uplaod option , we need to copy paste the contents in seeds ??why is it a??
+83)what is the difference between dbt run and dbt build?? whats the hierarchy??
+84)How to do filtering, sorting, aggregation , window analytical functions in dbt using jinja???
+85)what is the order or hierarchy of models or seeds and any other folders like - complile, dbt run, dbt model, dbt seed etc??
+86)WHAT is the difference between source and ref in dbt??when can we use them seperately and differentiate them?
+   the object that is externally present which is out of dbt then you can use source, if you have created any object like .csv,.sql that you can refer using "ref" function.
+87)when should we use seed? since dbt is ELT and why we are loading data from dbt seeds to snowflake??give me in detail
+   mostly in case of look up or reference data or table
+88)what is MDM? master data management
+89)by default , dbt functionlaity goes as view in dwh, but every seed goes as table, because seeds are data files, but views doesnt contain any data.
+90)what if we want to chaneg configurations of seeds?lets say Id column datatype from into string or vice versa etc??create a new properties.yml in seeds folder.and 
+   mention column_types:
+               Id: string  (this like changing from number to string), there after also, you cant see becuase you also need to mention refresh type eg:refresh_type:true
+91)
 
 
 
