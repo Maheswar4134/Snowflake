@@ -202,6 +202,7 @@ then it might be issue.
 107)logs folder and how they help in debugging??
 108)if scehma eveloution happens and only one table and its is select * from tbale name --> then it wont affect and if you are selecting particular columna dn that 
 column dropped in source, then its failed. if there is downstream then first scenario only it fails.
+109)How testing and reconcillation can be done??
 
 
 
