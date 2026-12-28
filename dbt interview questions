@@ -177,7 +177,34 @@ moving your csv files from dbt project to warehouse, why we are moving csv files
 90)what if we want to chaneg configurations of seeds?lets say Id column datatype from into string or vice versa etc??create a new properties.yml in seeds folder.and 
    mention column_types:
                Id: string  (this like changing from number to string), there after also, you cant see becuase you also need to mention refresh type eg:refresh_type:true
-91)
+			once this done, you should dbt run so that it will delete earlier tbale and creates a new table with the new data type configs ,everything that you have made..
+91)what is the latest version of dbt and snowflake??
+92)In airflow, if you have 100 tasks, how will you get to know which task is exactly failed and its name?
+93)would full refresh  refresh seed on every run, eventhough if there is no change in seed / seed configuration??
+   dwh 
+94)If you are pulling data to dbt, isnt that feeling like ELT logic?? Yes , it is for just small lookup tables, but in case, you are considering large data, 
+then it might be issue.
+95)Is there any alternative for instead of copying and pasting the data to seed file? - yes, using dbt core you can integrate it with IDE like VS code etc, so that
+   you can upload your files into your folder.
+96)what file formats does dbt supports, since dwh accepts only structured so, json, xml not accepted??
+97)Analyses----
+   what if I just want to do some analysis on the data in dbt itself instead of creating models and seeds since they reflecte data in warehouse.
+   so what is the solution?- analyses.
+98)what if you run dbt run command for this file?? will it create a table?
+99)what is materialization and types of materialization and when to use them ??
+100)If you want use one model in another model , can we go for materialization: ephemeral?? hpw does this works ?? and just to modularize your code
+101)what is the difference between ephemeral model and alayses file??
+102)cant we use a cte directly instead of creating ephemeral?
+103)what are the dbt internals?? lets say when you trigger or fire a query qhat happens internally?? and what is the order of execution??
+104)cortex AI in snowflake
+105)what are artifcats?? does the files in target folder are artifcats??
+106)when you run your models in dbt, what type of table gets created in the warehouse(snowflake)??
+107)logs folder and how they help in debugging??
+108)if scehma eveloution happens and only one table and its is select * from tbale name --> then it wont affect and if you are selecting particular columna dn that 
+column dropped in source, then its failed. if there is downstream then first scenario only it fails.
+
+
+
 
 
 
