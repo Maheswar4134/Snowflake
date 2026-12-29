@@ -215,6 +215,23 @@ column dropped in source, then its failed. if there is downstream then first sce
 119)what are hooks , define them, usage, significane and usecases?????????????????????????????????/
 120)`How to create row level security in dbt??
 121)How to orchestrate dbt pipelinesss??
+122)CI/CD Of dbt pipelines with git and how to do it??
+123)dbt governance of data models??
+124)dbt testing of data models??
+125)dbt codumentation and how to do it, what is its use??
+126)does dbt supports custom materialization ??? if so, what type of custom materializations we can create??
+127)give me usecases to know and practrise about +model, model+, +model+ like dependency - upsatream and downstream
+128)qwhat is the difference between sql comment and jinja comment? -deferred in compilation??
+129)what are two usecses of jinja??
+130)How joins can be written using jinja??and what are the typoes of joins we have??
+131)How to automate run(models) in dbt??
+132)what are incremental models and what is the use of is_incremental() macro??
+    if rows are changing go for full refresh, if columns related change and downstream is consuming your table data, go for on_schema_change.
+133)loook about full_refresh
+134)usage of {%if not loop.last %} , {% endif %}
+
+
+
 
 
 
