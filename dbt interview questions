@@ -206,6 +206,16 @@ column dropped in source, then its failed. if there is downstream then first sce
 110)how jobs are scheduled using dbt and snowflake??
 111)what is jinja templating and what is its use and significance in dbt???
 112)how variables defined in jinja and spaces can be handled???
+113)conditional logics - wehnever you open loop or condition , you need to close eg: {% endif %} for if statement, similarly {% endfor %} for for statement.
+114)advanatage of dbt - you can loop through the queries here.
+115)how to import snowflake table in dbt?? -- writing table anme in properties.yml file in models folder
+116)what is dpt detps??
+117)what is inline query whcih is displayed in logs while compiling dbt models??
+118)what is invocation id and what is its use , define with an example?
+119)what are hooks , define them, usage, significane and usecases?????????????????????????????????/
+120)`How to create row level security in dbt??
+121)How to orchestrate dbt pipelinesss??
+
 
 
 
