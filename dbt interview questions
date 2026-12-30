@@ -245,6 +245,10 @@ Jinja macros: Case-sensitive.
 SQL keywords: Case-insensitive.
 SQL identifiers: Database-dependent.
 
+143)what about pre hooks and post hooks??? why dbt doesnt suggestes ddl statemements??
+144)How to set a custom schema, do we need to import a maccro into our workflow???
+145)
+
 
 
 
