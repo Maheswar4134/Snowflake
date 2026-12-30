@@ -236,7 +236,14 @@ column dropped in source, then its failed. if there is downstream then first sce
 137)tags, aliases in config , know more into it
 138)jobs types -- deploy job, continuos integration job, merge job explain them and differences also?
 139)what are test and list all the prefdefined tests and other tests we can test on data??
-140)
+140)what are limitations of dbt??
+141)dbt build and compile both are same ??
+142)is dbt case sentistive or case insensitive?
+    Remember this simple rule:
+Jinja variables: Case-sensitive.
+Jinja macros: Case-sensitive.
+SQL keywords: Case-insensitive.
+SQL identifiers: Database-dependent.
 
 
 
