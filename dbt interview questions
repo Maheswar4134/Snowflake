@@ -228,7 +228,15 @@ column dropped in source, then its failed. if there is downstream then first sce
 132)what are incremental models and what is the use of is_incremental() macro??
     if rows are changing go for full refresh, if columns related change and downstream is consuming your table data, go for on_schema_change.
 133)loook about full_refresh
-134)usage of {%if not loop.last %} , {% endif %}
+134)usage of {%if not loop.last %} , {% endif %}, using index, lenght etc
+135)incremental strategies --> full-refresh, append(default),delete+insert,merge , difference ebtween merge and delete+insert becuase same gives same output, but helps in
+    history tracking.
+136)Snapshot and its tyoes of strategies and confioguration and snapshots cant live on the same schema that you are doing your modelling or transformationa nd resons??
+    what are the columns tit gets cretaed after creating a snapshit table in snowlfkae by running dbt snapshot
+137)tags, aliases in config , know more into it
+138)jobs types -- deploy job, continuos integration job, merge job explain them and differences also?
+139)what are test and list all the prefdefined tests and other tests we can test on data??
+140)
 
 
 
