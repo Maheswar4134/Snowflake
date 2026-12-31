@@ -1,27 +1,438 @@
 -----DBT Interview questions ---------------------------
 1.what is dbt and explain its architecture in details
+dbt stands for Data Build Tool.
+It is a data transformation tool that enables data engineers and analytics engineers to transform raw data into clean, structured, analytics-ready datasets using SQL and Jinja.
+In simple terms:
+Data is extracted from source systems.
+Data is loaded into a data warehouse such as Snowflake, BigQuery, Redshift or Azure Synapse.
+dbt transforms the loaded data using SQL.
+dbt manages dependencies between transformations.
+dbt tests, documents and organizes the resulting datasets.
+
+1.1 Why do we need dbt?
+Imagine an organization has data coming from:Salesforce CRM,SAP ERP,Oracle databases,MySQL,PostgreSQL,Application APIs,Kafka streams,Excel and CSV files.All this data is loaded into a cloud data warehouse.
+The business wants to create:Customer 360 reports.,Sales dashboards.,Revenue analytics.,Customer retention reports.,Financial reports.,Marketing performance dashboards.
+Without dbt, data engineers may write hundreds of SQL scripts manually, execute them through schedulers, maintain dependencies, and manage testing and documentation separately.
+dbt provides a structured framework for managing these transformations.
+dbt is designed primarily for the ELT approach.
+
+1.2 Traditional ETL vs Modern ELT with dbt
+Traditional ETL architecture 
+Source systems(Oracle · SAP · MySQL · APIs)
+       |
+ETL tool(Extract → Transform)
+       |
+Data warehouse 
+ransformations happen before loading into the target warehouse.
+
+Modern ELT architecture using dbt
+Source systems(Oracle · SAP · MySQL · APIs)
+        |
+Ingestion tools(Fivetran · Airbyte · ADF · Informatica · Kafka)
+        |
+Cloud data warehouse(Snowflake · BigQuery · Redshift · Synapse)
+        |
+dbt transformation layer(SQL · Jinja · Models · Tests · Documentation)
+        |
+Analytics-ready data(Fact tables · Dimension tables · Data marts)
+        |
+BI and reporting(Power BI · Tableau · Looker · Excel)
+
+The biggest difference:
+ETL: Transform first, then load.
+ELT: Load first, then transform.
+dbt is designed primarily for the ELT approach.
+
+2. dbt Architecture in Detail
+2.1 High-level dbt architecture
+A typical dbt architecture contains these components:
+Data sources
+Data ingestion layer
+Data warehouse
+dbt project
+dbt models
+Materializations
+DAG (Directed Acyclic Graph)
+Tests and data quality
+Documentation and lineage
+Orchestration and monitoring
+
+Let's understand each.
+Component 1: Data sources
+These are the original systems from which data is generated.
+Examples:
+Salesforce. Oracle · SAP · MySQL · APIs)
+dbt can define these tables as sources so that models can reference them.
+
+Example:
+version: 2
+sources:
+  - name: raw_sales
+    database: analytics
+    schema: raw
+    tables:
+      - name: customers
+      - name: orders
+      - name: products
+
+Now dbt knows about these source tables.You can reference them in SQL:
+SELECT * FROM {{ source('raw_sales', 'customers') }}
+
+Component 2: Data ingestion layer
+Data needs to reach the warehouse before dbt can transform it.
+(Fivetran · Airbyte · ADF · Informatica · Kafka)
+These tools load raw data into the warehouse.
+
+Component 3: Data warehouse
+The warehouse stores the raw data and transformed datasets.
+(Snowflake · BigQuery · Redshift · Synapse)
+
+Component 4: dbt project
+A dbt project is a collection of SQL models, configuration files, macros, tests, snapshots and other resources.
+A typical project structure:
+my_dbt_project/
+│
+├── analyses/
+│
+├── macros/
+│
+├── models/
+│   ├── staging/
+│   │   ├── stg_customers.sql
+│   │   ├── stg_orders.sql
+│   │   └── stg_products.sql
+│   │
+│   ├── intermediate/
+│   │   └── int_customer_orders.sql
+│   │
+│   └── marts/
+│       ├── dim_customers.sql
+│       ├── dim_products.sql
+│       └── fct_orders.sql
+│
+├── seeds/
+│
+├── snapshots/
+│
+├── tests/
+│
+├── dbt_project.yml
+└── packages.yml
+
+Component 5: dbt Models
+A model is generally a SQL file containing a SELECT statement.
+For example:stg_customers.sql
+SELECT customer_id,customer_name,email,created_at FROM raw.customers WHERE customer_id IS NOT NULL or by uisng source also you can write sql query. eg: select * from {{source("raw_sales","customers"}}
+This model cleans the raw customer data.
+
+Another model:fct_orders.sql
+SELECT
+    order_id,
+    customer_id,
+    order_date,
+    amount
+FROM {{ ref('stg_orders') }}
+Here, ref() connects the current model to another dbt model.
+
+Function                Purpose
+ref()         References another dbt model
+source()      References a source table
+config()       Configures model properties
+var()         Reads project variables
+is_incremental()  Checks incremental execution
+run_query()      Executes SQL during dbt compilation/execution contexts
+
+Component 6: Materializations
+Materialization determines how dbt creates and stores a model in the warehouse.There are four commonly used materializations.
+
+1. View-Creates a database view.
+{{ config(materialized='view') }}
+SELECT * FROM {{ ref('stg_customers') }}
+
+Usually does not store the result as a physical table.
+Query executes when the view is queried.
+Useful for lightweight transformations.
+
+2. Table-Creates a physical table.
+{{ config(materialized='table') }}
+SELECT * FROM {{ ref('stg_customers') }}
+
+Stores the result physically.
+Useful for frequently queried datasets.
+Typically rebuilds the table when executed.
+
+3. Incremental- Processes only new or changed records according to your incremental logic.
+{{
+    config(
+        materialized='incremental',
+        unique_key='order_id'
+    )
+}}
+SELECT order_id,customer_id,amount,updated_at FROM {{ source('raw_sales', 'orders') }}
+{% if is_incremental() %}
+WHERE updated_at > (
+    SELECT MAX(updated_at)
+    FROM {{ this }})
+{% endif %}
+
+Useful when working with millions or billions of records.
+
+4. Ephemeral-Does not create a physical database object. dbt injects the model as a CTE into downstream SQL.
+{{ config(materialized='ephemeral') }}
+SELECT * FROM {{ ref('stg_customers') }}
+
+Component 7: DAG – Directed Acyclic Graph
+This is one of the most important concepts in dbt.DAG represents dependencies between models.
+Raw customers -> stg_customers -> int_customer_orders -> dim_customers / fct_orders -> Power BI reports
+dbt identifies dependencies using ref() and source().
+It automatically determines the execution order.For example:
+SELECT * FROM {{ ref('stg_customers') }}
+This tells dbt that the current model depends on stg_customers.You can execute: dbt run
+dbt builds models in dependency order.
+You can also execute:dbt build
+This builds selected resources and executes applicable tests.
+
+Component 8: Testing
+dbt provides data quality testing.
+Common built-in tests:
+unique: Checks duplicate values.
+not_null: Checks NULL values.
+accepted_values: Checks allowed values.
+relationships: Checks referential integrity.
+
+example:
+version: 2
+models:
+  - name: dim_customers
+    columns:
+      - name: customer_id
+        data_tests:
+          - unique
+          - not_null
+
+      - name: email
+        data_tests:
+          - not_null
+
+You can execute:dbt test
+
+Component 9: Documentation and lineage
+dbt can generate documentation about:
+Models,Columns,Sources,Tests,Model dependencies,Descriptions,Data lineage
+
+Commands:
+dbt docs generate
+dbt docs serve
+This creates a browsable documentation site with a lineage graph.
+
+Component 10: Orchestration
+dbt executes transformations, but production pipelines also need scheduling and orchestration.
+using dbt cloud jobs, airfow, dagster, adf etc 
+-------------------------------------------------------------------------------------------------------
 2.what is dbt core and dbt cloud?
-3.how to integrate with snowfkake/bigquery/aure synapse/ redshift and other platforms etc.??
-4.what are different connections that dbt can integrate with??
-PostgreSQL
-Snowflake
-Redshift
-BigQuery
-Databricks
-Apache Spark
-Starburst
-Trino compatible
-Synapse
-Fabric
-Athena
-Teradata
-ClickHouse
+""dbt Core"" is the open-source command-line framework used to develop, compile, test and execute dbt projects.
+It is the underlying dbt engine that provides the core transformation functionality.
+
+Important dbt Core commands
+Command      Purpose
+dbt init    Create a new project
+dbt debug    Check connection and configuration
+dbt deps     Install packages
+dbt parse    Parse project files
+dbt compile   Compile SQL
+dbt run       Execute models
+dbt test      Run tests
+dbt seed      Load CSV seed files
+dbt snapshot   Execute snapshots
+dbt build     Build and test selected resources
+dbt docs generate Generate documentation
+dbt source freshness Check source freshness
+
+Where does dbt Core run?
+It can run on:
+Your local laptop.,Linux servers.,Windows through supported Python environments.,Docker containers.,Kubernetes.,Virtual machines.,CI/CD environments such as GitHub Actions and Azure DevOps.
+dbt Core itself does not require a cloud-hosted dbt service.
+
+""dbt Cloud"" is a managed platform for developing, deploying, scheduling, monitoring and collaborating on dbt projects.It provides a web-based environment and managed execution capabilities.
+Rather than configuring everything yourself, you can use dbt Cloud to manage much of the development and production workflow.
+
+4.2 dbt Core vs dbt Cloud
+This is a very common interview question.
+
+Feature           dbt Core                     dbt Cloud
+Type         Open-source framework             Managed platform
+Development  Local IDE/editor and CLI          Browser IDE and CLI options
+Execution   Developer-managed environment       Managed execution and supported CLI workflows
+Scheduling   External orchestrator required     Built-in job scheduler
+Git integration  Configure separately          Integrated workflows
+CI/CD          Configure manually             Managed CI capabilities
+Monitoring    Logs and external tools         Integrated job monitoring
+Documentation  Generate and host yourself     Managed documentation hosting options
+Collaboration   Git and external tools       Integrated collaboration
+Infrastructure   You manage runtime           Platform manages supported runtime infrastructure
+Cost       Core framework is open source       Paid features and plans, depending on offering
+
+Important distinction: dbt Cloud is not a completely different transformation engine. It provides a managed development and deployment experience around dbt.
+Also, dbt Core is still usable independently of dbt Cloud.
+
+4.3 When should you use Core vs Cloud?
+Use dbt Core when:
+You want complete control over infrastructure.
+You already have Airflow or another orchestrator.
+You want to build customized CI/CD pipelines.
+You want an open-source CLI-based workflow.
+
+Use dbt Cloud when:
+You want centralized development.
+You need managed scheduling.
+You want integrated monitoring.
+Multiple developers work on the same project.
+You want less infrastructure administration.
+-----------------------------------------------------------------------------------------------------
+3.how to integrate with snowfkake/bigquery/aure synapse/ redshift and other platforms etc.?? -- refer documentation or google it
+---------------------------------------------------------------------------------------------------------
+4.what are different connections that dbt can integrate with?? -  -- refer documentation or google it
+PostgreSQL,Snowflake,Redshift,BigQuery,Databricks,Apache Spark,Starburst,Trino compatible,Synapse,Fabric,Athena,Teradata,ClickHouse
 here, you cannot connect to any datasource and any OLTP systems,salesforce, my sql server because dbt is built in such a way it lives on top of your warehouse.
-5.what is develop, deployy
-6.How github integration??
-7.what is dbt project structure in github
+-----------------------------------------------------------------------------------------------------------------------------------------------------
+5.what is develop, deployy in dbt??
+In dbt, Develop and Deploy represent two different stages of working with data transformation projects.
+
+A. Develop
+Develop means writing, modifying, and testing dbt code before moving it to production.Typically, developers:
+Create or modify SQL models.
+Write tests for data quality.
+Create staging, intermediate, and mart models.
+Test models in the development environment.
+Commit code to GitHub.
+
+Example:
+Suppose you are working on an e-commerce project.
+You create a model:models/staging/stg_customers.sql
+
+SELECT customer_id,customer_name,email,created_atFROM raw.customers
+You test this model in your development environment before making it available to business users.
+
+B. Deploy
+Deploy means moving tested and approved dbt code into the production environment.
+Typically:
+Code is merged into the main branch.
+A production deployment job runs.
+dbt executes the models in the production environment.
+Updated tables and views become available to reporting tools.
+
+Example:
+After testing stg_customers.sql, you merge your code into the main branch.
+The production dbt job executes:
+dbt build --target prod
+This builds the required models and runs associated tests.
+
+Develop vs Deploy
+Develop                      Deploy
+Write SQL models         Run approved SQL models
+Test code                Execute production jobs
+Development environment  Production environment
+Developer activity       Production release activity
+Changes frequently       Controlled and approved changes
+Interview answer: Develop is where we create and validate dbt models, whereas Deploy is where we execute approved models in the production environment.
+---------------------------------------------------------------------------------------------------------------------------------------------
+6.How github integration done in dbt??
+GitHub integration allows developers to store, manage, track, and collaborate on dbt project code.
+In dbt, GitHub is commonly used for version control.
+Steps to integrate GitHub with dbt Cloud
+Create a GitHub account.
+
+Create a repository in GitHub.
+Log in to dbt Cloud.
+Navigate to your project settings.
+Select Git repository or Version Control.
+Connect your GitHub account.
+Authorize dbt Cloud to access the repository.
+Select the required GitHub repository.
+Configure the development branch, usually main.
+Save the configuration.
+Now your dbt Cloud project is connected to GitHub.
+
+How does it work in real-time projects?
+Consider that three developers are working on the same dbt project.
+The workflow looks like this:
+1. Developer creates a feature branch.  -    git checkout -b feature/customer_model 
+2.Developer writes or modifies dbt SQL models.
+3.Developer tests the models.
+dbt run
+dbt test
+
+4. Developer commits the changes.
+git add .
+git commit -m "Added customer model"
+
+5. Developer pushes the code to GitHub.
+git push origin feature/customer_model
+6.Developer creates a Pull Request (PR) in GitHub.
+7.Team members review the code.
+8.Once approved, the PR is merged into the main branch.
+9.dbt Cloud can trigger a production deployment job based on the configured Git integration and CI/CD workflow.
+----------------------------------------------------------------------
+7.what is dbt project structure in github -- refer question 1
+------------------------------------------------------------
 8.what is .gitkeep ?
-9.what is gitignore
+.gitkeep is a commonly used empty file that helps us maintain an empty directory in GitHub.
+
+Why do we need it?
+Git does not track empty folders.Suppose you create this directory:
+my_dbt_project/
+    models/
+        staging/
+        intermediate/
+        marts/
+If the intermediate folder is empty, Git will not track or push that folder to GitHub.To preserve it, create an empty file called .gitkeep.
+models/
+    staging/
+        stg_customers.sql
+
+    intermediate/
+        .gitkeep
+
+    marts/
+        dim_customers.sql
+Now Git tracks the intermediate directory because it contains a file.
+Important points:
+.gitkeep is not a special Git command.
+It is just a naming convention.
+It is usually an empty placeholder file.
+It helps preserve empty folders in repositories.
+-----------------------------------------------------------------------------------------------------------
+9.what is gitignore??
+.gitignore is a configuration file that tells Git which files and folders should not be tracked.
+In dbt projects, we use .gitignore to prevent unnecessary or temporary files from being pushed to GitHub.
+Example .gitignore file
+# dbt generated files
+target/
+dbt_packages/
+logs/
+# Python cache files
+__pycache__/
+*.pyc
+# Environment files
+.env
+# Local configuration
+profiles.yml
+# Operating system files
+.DS_Store
+
+Why do we use .gitignore in dbt?
+When we execute:dbt run
+dbt generates files and folders such as:
+target/
+logs/
+
+These are generated during execution and generally do not need to be stored in GitHub.
+Therefore, we add them to .gitignore.
+
+.gitignore does not automatically remove files that are already tracked by Git. If a file is already tracked, you must remove it from Git's index separately.
+git rm --cached filename
+git commit -m "Stop tracking file"
+------------------------------------------------------------------------------------------------------
 10.what does dbt-project.yml contains intitally??
 # Name your project! Project names should contain only lowercase characters
 # and underscores. A good package name should reflect your organization's
@@ -71,7 +482,7 @@ models:
 target/
 dbt_packages/
 logs/
-
+----------------------------------------------------------------------------------------------------------
 12)what is readme.md file consists and what is the use of readme.md file??
 13)Jinja templating - what is it, how it can be useful in dbt??
 14)what are these below folders and what is their individual usage and significance??
@@ -248,6 +659,183 @@ SQL identifiers: Database-dependent.
 143)what about pre hooks and post hooks??? why dbt doesnt suggestes ddl statemements??
 144)How to set a custom schema, do we need to import a maccro into our workflow???
 145)
+
+
+-----------------------------------------------------------------------------------------------------------------
+1. var() – Reads project variables
+The var() function allows you to pass dynamic values into your dbt models.
+
+Step 1: Define a variable in dbt_project.yml.
+
+
+yaml
+vars:
+  country_name: 'India'
+  min_order_amount: 100
+Step 2: Use variables inside a dbt SQL model.
+
+Create models/stg_orders.sql:
+
+
+sql
+SELECT
+    ORDER_ID,
+    CUSTOMER_ID,
+    ORDER_AMOUNT,
+    COUNTRY
+FROM RAW.ORDERS
+WHERE COUNTRY = '{{ var("country_name") }}'
+  AND ORDER_AMOUNT >= {{ var("min_order_amount") }}
+Step 3: Override the variable while running dbt.
+
+
+powershell
+dbt run --select stg_orders --vars '{"country_name": "USA", "min_order_amount": 500}'
+Expected behavior:
+
+Default execution filters India and orders of at least 100.
+
+The command-line override filters USA and orders of at least 500.
+
+2. is_incremental() – Checks incremental execution
+This function checks whether dbt is performing an incremental model run.
+
+It helps process only new or updated records instead of rebuilding the entire table every time.
+
+Step 1: Create an incremental model.
+
+Create models/fct_orders.sql:
+
+
+sql
+{{
+    config(
+        materialized='incremental',
+        unique_key='ORDER_ID'
+    )
+}}
+
+SELECT
+    ORDER_ID,
+    CUSTOMER_ID,
+    ORDER_AMOUNT,
+    UPDATED_AT
+
+FROM RAW.ORDERS
+
+{% if is_incremental() %}
+
+WHERE UPDATED_AT > (
+    SELECT COALESCE(MAX(UPDATED_AT), '1900-01-01')
+    FROM {{ this }}
+)
+
+{% endif %}
+Step 2: Execute the model.
+
+First execution:
+
+
+powershell
+dbt run --select fct_orders
+dbt creates the table and loads the available records.
+
+Second execution:
+
+
+powershell
+dbt run --select fct_orders
+dbt processes records newer than the latest UPDATED_AT already present in the target table.
+
+Important
+ The unique_key allows dbt to update matching records when using an appropriate incremental strategy. For Snowflake, the default incremental strategy is generally merge when a unique key is configured.
+
+3. run_query() – Executes SQL during dbt compilation/execution contexts
+The run_query() function executes SQL through dbt and returns the result as a table-like object.
+
+For example, suppose you want to retrieve the number of customers from Snowflake.
+
+Create a macro:
+
+macros/get_customer_count.sql
+
+
+sql
+{% macro get_customer_count() %}
+
+    {% set query %}
+        SELECT COUNT(*) AS TOTAL_CUSTOMERS
+        FROM RAW.CUSTOMERS
+    {% endset %}
+
+    {% set results = run_query(query) %}
+
+    {% if execute %}
+        {{ log(
+            "Total customers: " ~ results.columns[0].values()[0],
+            info=True
+        ) }}
+    {% endif %}
+
+{% endmacro %}
+Execute the macro:
+
+
+powershell
+dbt run-operation get_customer_count
+Expected output (example):
+
+
+text
+Total customers: 1500
+Note: run_query() executes the SQL when dbt is in an execution context. The execute condition prevents trying to access query results during the parse phase.
+
+Quick comparison
+Function
+
+Purpose
+
+Practical use
+
+var()
+
+Reads variables
+
+Dynamic filtering
+
+is_incremental()
+
+Checks incremental execution
+
+Load only new/changed records
+
+run_query()
+
+Executes SQL and returns results
+
+Retrieve metadata or query results
+
+Bonus: Try these dbt commands
+
+powershell
+# Run all models
+dbt run
+
+# Run a specific model
+dbt run --select stg_orders
+
+# Run an incremental model
+dbt run --select fct_orders
+
+# Execute a macro
+dbt run-operation get_customer_count
+
+# Compile SQL without executing models
+dbt compile
+My recommendation: Practise these three functions in this order: var() → is_incremental() → run_query(). Together, they cover dynamic model configuration, incremental data processing and programmatic SQL execution in dbt.
+
+
+
 
 
 
