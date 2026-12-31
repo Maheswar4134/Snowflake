@@ -2210,46 +2210,157 @@ FROM employees e
 {{ join_type }} departments d
     ON e.department_id = d.department_id
 ---------------------------------------------------------------------------------------------------------------
-131)How to automate run(models) in dbt??
+131)How to automate run(models) in dbt?? - using jobs
+-------------------------------------
 132)what are incremental models and what is the use of is_incremental() macro??
     if rows are changing go for full refresh, if columns related change and downstream is consuming your table data, go for on_schema_change.
+---------------------------------------------------------------------
 133)loook about full_refresh
+Full refresh means rebuilding an incremental model from the entire source dataset rather than processing only new or changed records.
+dbt run --full-refresh
+(or)
+dbt build --full-refresh
+
+Full refresh configuration
+{{ config(
+    materialized='incremental',
+    full_refresh=true
+) }}
+Here, the model always behaves as though full refresh was requested.
+-----------------------------------------------------------------------------------------
 134)usage of {%if not loop.last %} , {% endif %}, using index, lenght etc
+-----------------------------------------------------------
 135)incremental strategies --> full-refresh, append(default),delete+insert,merge , difference ebtween merge and delete+insert becuase same gives same output, but helps in
     history tracking.
+Incremental strategies determine how dbt processes and writes new or changed records into an existing incremental table.
+The important strategies are:
+Append
+Merge
+Delete + Insert
+Insert Overwrite
+Microbatch (supported by applicable adapters and dbt versions)
+
+A. Append strategy
+Adds new records to the existing table.
+{{ config(
+    materialized='incremental',
+    incremental_strategy='append'
+) }}
+SELECT * FROM {{ source('raw', 'orders') }}
+{% if is_incremental() %}
+WHERE updated_at > (
+    SELECT MAX(updated_at)
+    FROM {{ this }}
+)
+{% endif %}
+----------------------------------------------------------------------------------------------------
 136)Snapshot and its tyoes of strategies and confioguration and snapshots cant live on the same schema that you are doing your modelling or transformationa nd resons??
     what are the columns tit gets cretaed after creating a snapshit table in snowlfkae by running dbt snapshot
+What is a snapshot?
+A dbt snapshot captures changes in records over time.
+It helps us implement Slowly Changing Dimensions (SCD Type 2).
+
+A. Types of snapshot strategies
+dbt provides two main snapshot strategies.
+1. Timestamp strategy
+It uses an updated_at column to identify changes.
+{% snapshot employee_snapshot %}
+
+{{
+    config(
+        target_schema='snapshots',
+        unique_key='employee_id',
+        strategy='timestamp',
+        updated_at='updated_at'
+    )
+}}
+SELECT * FROM {{ source('raw', 'employees') }}
+{% endsnapshot %}
+
+2. Check strategy
+It compares specified columns to identify changes.
+{% snapshot employee_snapshot %}
+
+{{
+    config(
+        target_schema='snapshots',
+        unique_key='employee_id',
+        strategy='check',
+        check_cols=['department', 'salary']
+    )
+}}
+SELECT * FROM {{ source('raw', 'employees') }}
+{% endsnapshot %}
+
+C. What columns are created in a snapshot table in Snowflake?
+dbt creates metadata columns automatically.
+Column           Purpose      
+dbt_scd_id      Unique identifier for a historical version
+dbt_updated_at  Timestamp associated with the source record's update
+dbt_valid_from   When this version became valid
+dbt_valid_to     When this version stopped being valid
+dbt_is_deleted   Indicates deletion when hard-delete tracking is configured
+
+The dbt_is_deleted column is conditional on the applicable hard-delete configuration and dbt version.The original source columns are also retained.
+D. Why should snapshots be stored in a separate schema?
+We generally keep snapshots in a dedicated schema because:
+Snapshots are historical tracking tables.
+They have a different purpose from transformation models.
+They can contain multiple historical versions of the same business entity.
+It prevents accidental mixing with current-state reporting tables.
+It makes access control and retention management easier.
+It keeps the project organized.
+-------------------------------------------------------------------------------------------------------------
 137)tags, aliases in config , know more into it
+----------------------------------------------------------------------
 138)jobs types -- deploy job, continuos integration job, merge job explain them and differences also?
+A. Deploy Job
+A Deploy Job is used to execute dbt transformations in a production environment.
+Example:
+Suppose developers have completed their models and merged their code into the main branch.
+The production job executes:dbt build
+
+B. Continuous Integration (CI) Job
+CI jobs validate code changes before they are merged into the main branch
+Suppose a developer creates a feature branch:
+main
+  |
+  |-- feature/customer_model
+
+The developer creates a pull request.
+The CI job automatically executes relevant dbt commands to check whether the changes are working.
+Example:dbt build --select state:modified+
+This can execute modified models and their downstream dependencies, subject to the configured CI selection and state comparison
+
+C. Merge Job
+The term Merge Job is not a universal standard dbt Cloud job type. It can refer to a workflow-specific job triggered after code is merged.
+-------------------------------------------------------------------------------------------------
 139)what are test and list all the prefdefined tests and other tests we can test on data??
 140)what are limitations of dbt??
 ------------------------------------------------------------------------------------------------------------
-141)dbt build and compile both are same ??
+141)dbt build and compile both are same ?? -- answered
+------------------------------------------------------------------
 142)is dbt case sentistive or case insensitive?
     Remember this simple rule:
 Jinja variables: Case-sensitive.
 Jinja macros: Case-sensitive.
 SQL keywords: Case-insensitive.
 SQL identifiers: Database-dependent.
-143)what about pre hooks and post hooks??? why dbt doesnt suggestes ddl statemements??
+----------------------------------------------------------------------------------
+143)what about pre hooks and post hooks??? why dbt doesnt suggestes ddl statemements?? - answered
+-------------------------------------------------------------
 144)How to set a custom schema, do we need to import a maccro into our workflow???
 -----------------------------------------------------------------------------------------------------------------
 1. var() – Reads project variables
 The var() function allows you to pass dynamic values into your dbt models.
-
 Step 1: Define a variable in dbt_project.yml.
-
-
 yaml
 vars:
   country_name: 'India'
   min_order_amount: 100
+  
 Step 2: Use variables inside a dbt SQL model.
-
 Create models/stg_orders.sql:
-
-
-sql
 SELECT
     ORDER_ID,
     CUSTOMER_ID,
@@ -2258,28 +2369,18 @@ SELECT
 FROM RAW.ORDERS
 WHERE COUNTRY = '{{ var("country_name") }}'
   AND ORDER_AMOUNT >= {{ var("min_order_amount") }}
+
 Step 3: Override the variable while running dbt.
-
-
-powershell
 dbt run --select stg_orders --vars '{"country_name": "USA", "min_order_amount": 500}'
 Expected behavior:
-
 Default execution filters India and orders of at least 100.
-
 The command-line override filters USA and orders of at least 500.
 
 2. is_incremental() – Checks incremental execution
 This function checks whether dbt is performing an incremental model run.
-
 It helps process only new or updated records instead of rebuilding the entire table every time.
-
 Step 1: Create an incremental model.
-
 Create models/fct_orders.sql:
-
-
-sql
 {{
     config(
         materialized='incremental',
@@ -2303,36 +2404,25 @@ WHERE UPDATED_AT > (
 )
 
 {% endif %}
+
 Step 2: Execute the model.
-
 First execution:
-
-
-powershell
 dbt run --select fct_orders
 dbt creates the table and loads the available records.
 
 Second execution:
-
-
-powershell
 dbt run --select fct_orders
 dbt processes records newer than the latest UPDATED_AT already present in the target table.
 
 Important
- The unique_key allows dbt to update matching records when using an appropriate incremental strategy. For Snowflake, the default incremental strategy is generally merge when a unique key is configured.
+The unique_key allows dbt to update matching records when using an appropriate incremental strategy. For Snowflake, the default incremental strategy is generally merge when a unique key is configured.
 
 3. run_query() – Executes SQL during dbt compilation/execution contexts
 The run_query() function executes SQL through dbt and returns the result as a table-like object.
 
 For example, suppose you want to retrieve the number of customers from Snowflake.
-
 Create a macro:
-
 macros/get_customer_count.sql
-
-
-sql
 {% macro get_customer_count() %}
 
     {% set query %}
@@ -2350,61 +2440,32 @@ sql
     {% endif %}
 
 {% endmacro %}
+
 Execute the macro:
-
-
-powershell
 dbt run-operation get_customer_count
 Expected output (example):
-
-
-text
 Total customers: 1500
 Note: run_query() executes the SQL when dbt is in an execution context. The execute condition prevents trying to access query results during the parse phase.
 
 Quick comparison
-Function
+Function                 Purpose                Practical use
+var()             Reads variables               Dynamic filtering
+is_incremental() Checks incremental execution   Load only new/changed records
+run_query()     Executes SQL and returns results Retrieve metadata or query results
 
-Purpose
-
-Practical use
-
-var()
-
-Reads variables
-
-Dynamic filtering
-
-is_incremental()
-
-Checks incremental execution
-
-Load only new/changed records
-
-run_query()
-
-Executes SQL and returns results
-
-Retrieve metadata or query results
-
-Bonus: Try these dbt commands
-
-powershell
 # Run all models
 dbt run
-
 # Run a specific model
 dbt run --select stg_orders
-
 # Run an incremental model
 dbt run --select fct_orders
-
 # Execute a macro
 dbt run-operation get_customer_count
-
 # Compile SQL without executing models
 dbt compile
-My recommendation: Practise these three functions in this order: var() → is_incremental() → run_query(). Together, they cover dynamic model configuration, incremental data processing and programmatic SQL execution in dbt.
+
+My recommendation: Practise these three functions in this order: var() → is_incremental() → run_query(). Together, they cover dynamic model configuration,
+incremental data processing and programmatic SQL execution in dbt.
 
 
 
