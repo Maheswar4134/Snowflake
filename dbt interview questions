@@ -1198,33 +1198,234 @@ SELECT *
 FROM {{ source('sales_source', 'customers') }};
 ----------------------------------------------------------------------------------------------------------------------------------------------
 71)what are tags in dbt?list different tags and usage.
+Tags in dbt are labels used to group and organize models, seeds, snapshots, and other resources.
+They help us execute selected models instead of running the entire dbt project.
+{{ config(
+    materialized='view',
+    tags=['staging', 'daily']
+) }}
+SELECT * FROM {{ source('raw', 'customers') }}
+
+You can also define tags in dbt_project.yml:
+models:
+  my_project:
+    staging:
+      +tags: ['staging']
+    marts:
+      +tags: ['marts']
+
+Tag                  Usage
+daily           Run daily models
+hourly          Run hourly models
+weekly          Run weekly models
+staging         Identify staging models
+intermediate    Identify intermediate models
+marts           Identify business-facing models
+finance         Finance-related models
+sales           Sales-related models
+heavy           Resource-intensive models
+critical        Business-critical models
+
+How to execute models using tags
+dbt run --select tag:daily
+Run all staging models:
+dbt run --select tag:staging
+Run models having multiple tags:
+dbt run --select tag:daily,tag:finance
+Run models having either tag:
+dbt run --select tag:daily tag:weekly
+
+ Tags are primarily used for selective execution, scheduling, grouping, and managing large dbt projects.
+------------------------------------------------------------------------------------------------------------------------------------------
 72)why dont we use primary keys in datawarehouses??
+Why are primary keys different in data warehouses?
+In traditional databases such as PostgreSQL and SQL Server, primary keys are generally enforced to prevent duplicate records.
+However, in analytical data warehouses such as Snowflake:
+Primary key constraints are generally not enforced.
+Data is loaded in bulk from multiple source systems.
+Duplicate records can exist if ETL/ELT processes are not designed properly.
+Data warehouses prioritize analytical workloads and large-scale processing.
+
+Snowflake example
+CREATE TABLE customers (
+    customer_id NUMBER PRIMARY KEY,
+    customer_name VARCHAR(100)
+);
+
+Snowflake allows this declaration, but the primary key is not enforced for standard tables.This means you can potentially insert duplicate customer IDs.
+Then how do we maintain uniqueness?
+We use:
+dbt tests.
+Deduplication logic.
+ROW_NUMBER().
+Unique business keys.
+Data quality checks.
+---------------------------------------------------------------------------------------------------------------------
 73)does snowflakes uses indexing and if not clusterng keys how it will help??
+Snowflake does not use traditional indexes like Oracle, MySQL, or SQL Server.
+Instead, Snowflake uses a different architecture based on:
+Micro-partitions.
+Metadata.
+Partition pruning.
+Clustering keys.
+-------------------------------------------------------------------------------------------------------------
 74)Earlier we have materialized a model to table and later we want to chaneg it to view, will the earlier created tbale will be dropped/deleted from snwoflake warehouse?? -
    its converted to a view and the actual/previous data remains as it is .
+What happens internally?
+dbt will:
+Identify that the existing relation is a table.
+Identify that the new materialization is a view.
+Drop or replace the existing table as part of the materialization transition.
+Create a view with the same database, schema, and identifier.
+
+The old table is normally dropped during the table-to-view transition, and its stored data is no longer available through that table.
+The view itself does not store the previous table's data. It stores the SQL query definition and retrieves data when queried.
+If you want to preserve the old table, create a backup or a separate table before changing the materialization.
+------------------------------------------------------------------------------------------------------------------------------------------
 75)what if we dont have github to intreagate with dbt??whata re the alterbnate options??
+if we are using dbt Cloud, Git integration is commonly used for project development and deployment.
+We can integrate dbt with other Git providers. gitlab, bitbucket, azure devops etc
+----------------------------------
 76)can we create seperate properties.yml files for seperate data layers??
+Yes. We can create multiple YAML files and organize them based on data layers.
+-------------------------------------------------------
 77)what are the multiple config optiosn we can have for configuring models and others??
+schema-Defines the target schema
+database-Defines the target database
+alias-Changes the physical model name
+tags-Groups models
+enabled-Enables or disables a resource
+unique_key-Defines the key for incremental processing
+on_schema_change-Controls handling of schema changes
+pre_hook-Executes SQL before model execution
+post_hook-Executes SQL after model execution
+persist_docs - Persists descriptions to the warehouse
+full_refresh - 	Controls full-refresh behavior
+grants -	Configures access permissions
+cluster_by - 	Configures clustering columns in supported adapters
+----------------------------------------------------------------------------------------------------------
 78)is it a bad practise to keep + in front of +materialized, in which cases we can use such +materialized , like if we have folder name a s materialized??
+When is + useful?
+Consider this folder structure:
+models/
+  materialized/
+    table/
+    view/
+Suppose your folder is literally named materialized.
+You can configure it like this:
+models:
+  my_project:
+    materialized:
+      +materialized: table
+Here:
+materialized is the folder name.
++materialized is the dbt configuration.
+------------------------------------------------------------------------------------------
 79)How many nof of sources we can mention in prperties.yml file??
+There is no fixed limit imposed by dbt on the number of sources we can define in a YAML properties file.
+We can define multiple sources in one file.
+------------------------------------------------------------------------------------------------------
 80)what is seed?whats its use and mention usecase??and how can be they referenced??
    csv files
 moving your csv files from dbt project to warehouse, why we are moving csv files??
-81)list all dbt commands (go through the notes/pdf by sahil)??
+
+dbt allows us to load these CSV files into our data warehouse as database tables.
+In simple terms:
+We maintain small static datasets in CSV format inside our dbt project and use dbt to load them into Snowflake.
+1. Why do we use seeds?
+Suppose we have a CSV file containing country codes.
+Instead of manually creating a table in Snowflake and inserting these records, we can maintain the CSV file in our dbt project and load it using seeds.
+2. Where do we store seed files? - in seeds folder
+3. How do we load seed files into Snowflake? dbt seed
+After execution, a corresponding table is created in Snowflake.
+4. How can we reference seeds in dbt models?
+We use the ref() function.
+5. Real-time use cases of seeds
+Use case             Example
+Country mapping-Country codes and names
+Status mapping-Active, inactive, pending
+Currency mapping-Currency codes and symbols
+Business rules-Tax rates or category mappings
+Static lookup-Department codes
+Small reference datasets-Product categories
+6. Why are we moving CSV files from the dbt project to the warehouse?
+This is a common interview question.
+There are several reasons:
+Accessibility: Models running in Snowflake can access the seed data directly.
+Integration: We can join seed tables with other warehouse tables.
+Transformation: We can use SQL to transform and enrich seed data.
+Automation: We can load CSV files into Snowflake using dbt seed rather than manually creating tables and inserting records.
+Version control: CSV files can be maintained and tracked along with the dbt project code.
+--------------------------------------------------------------------------------------------------------------------------------------
+81)list all dbt commands (go through the notes/pdf by sahil)?? - answered
+-----------------------------------------------
 82)In dbt we dont have uplaod option , we need to copy paste the contents in seeds ??why is it a??
-83)what is the difference between dbt run and dbt build?? whats the hierarchy??
+------------------------------------------------------------------------
+83)what is the difference between dbt run and dbt build?? whats the hierarchy??- answered
+-------------------------------------------------------------------------------------------
 84)How to do filtering, sorting, aggregation , window analytical functions in dbt using jinja???
 85)what is the order or hierarchy of models or seeds and any other folders like - complile, dbt run, dbt model, dbt seed etc??
-86)WHAT is the difference between source and ref in dbt??when can we use them seperately and differentiate them?
+-----------------------------------------------------------------------------------------------------
+86)WHAT is the difference between source and ref in dbt??when can we use them seperately and differentiate them? - answered
    the object that is externally present which is out of dbt then you can use source, if you have created any object like .csv,.sql that you can refer using "ref" function.
-87)when should we use seed? since dbt is ELT and why we are loading data from dbt seeds to snowflake??give me in detail
+--------------------------------------------------------------------------------------------------------------------------------------------
+87)when should we use seed? since dbt is ELT and why we are loading data from dbt seeds to snowflake??give me in detail - answered
    mostly in case of look up or reference data or table
+-------------------------------------------------------------------------------------------------------------------------------------
 88)what is MDM? master data management
+MDM stands for Master Data Management.
+It is a process of creating, maintaining, and managing a single, consistent, and reliable version of important business data across multiple systems.
+Why do we need MDM?
+Suppose an organization has three different systems:
+CRM system.
+ERP system.
+Sales application.
+All three systems maintain customer information.
+The same customer might have different details in different systems
+System     Customer ID        Customer Name     Phone
+CRM          101                  Rahul         9876543210
+ERP          501               Rahul Kumar      9876543210
+Sales        C101                R. Kumar        9876543210
+
+Here, we have different IDs and names for potentially the same customer.
+MDM helps identify these records and establish a consistent master customer record.
+
+Typical steps:
+Data collection: Collect data from multiple source systems.
+Data cleansing: Remove incorrect and inconsistent information.
+Data matching: Identify duplicate records.
+Data consolidation: Combine information from different systems.
+Golden record creation: Create a trusted master record.
+Data distribution: Share standardized data with other applications.
+
+What is a Golden Record?
+A Golden Record is the most trusted, consolidated version of a business entity created from multiple source records.
+For example:
+CustomerID       Customer Name    Phone
+101              Rahul Kumar     9876543210
+This becomes the trusted customer record used across business applications.
+--------------------------------------------------------------------------------------------------------------------------------------------------
 89)by default , dbt functionlaity goes as view in dwh, but every seed goes as table, because seeds are data files, but views doesnt contain any data.
-90)what if we want to chaneg configurations of seeds?lets say Id column datatype from into string or vice versa etc??create a new properties.yml in seeds folder.and 
+1. Default materialization of dbt models
+When we create a SQL model without specifying materialization:
+dbt uses view as the default materialization for models. It creates a view in Snowflake.
+
+Why views?
+They don't physically store the query results.
+They are useful for staging transformations.
+They avoid unnecessary storage duplication.
+They reflect the latest underlying data when queried.
+
+2. Why are seeds created as tables?
+Seeds are CSV files containing actual data.
+
+Because we need to persist the CSV records in the warehouse so that other models can query and join them.
+---------------------------------------------------------------------------------------------------------------------------------
+90)what if we want to change configurations of seeds?lets say Id column datatype from into string or vice versa etc??create a new properties.yml in seeds folder.and 
    mention column_types:
                Id: string  (this like changing from number to string), there after also, you cant see becuase you also need to mention refresh type eg:refresh_type:true
 			once this done, you should dbt run so that it will delete earlier tbale and creates a new table with the new data type configs ,everything that you have made..
+-----------------------------------------------------------------------------------------------------------------------------------------------------------------------------
 91)what is the latest version of dbt and snowflake??
 92)In airflow, if you have 100 tasks, how will you get to know which task is exactly failed and its name?
 93)would full refresh  refresh seed on every run, eventhough if there is no change in seed / seed configuration??
@@ -1240,6 +1441,7 @@ then it might be issue.
 98)what if you run dbt run command for this file?? will it create a table?
 99)what is materialization and types of materialization and when to use them ??
 100)If you want use one model in another model , can we go for materialization: ephemeral?? hpw does this works ?? and just to modularize your code
+-----------------------------------------------------------------------------------------------------------------------------------------------------------------
 101)what is the difference between ephemeral model and alayses file??
 102)cant we use a cte directly instead of creating ephemeral?
 103)what are the dbt internals?? lets say when you trigger or fire a query qhat happens internally?? and what is the order of execution??
