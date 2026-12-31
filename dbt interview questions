@@ -1919,16 +1919,296 @@ dbt supports model-level grants configuration.
 
 SELECT * FROM {{ source('raw', 'EMPLOYEES') }}
 -----------------------------------------------------------------------------------------------------------------------------
-121)How to orchestrate dbt pipelinesss??
+121)How to orchestrate dbt pipelinesss?? - using cloud native scheduling, airflow, dagster etc
+--------------------------------------------------------------------------
 122)CI/CD Of dbt pipelines with git and how to do it??
+CI/CD stands for:
+CI – Continuous Integration: Automatically validate code whenever developers make changes.
+CD – Continuous Delivery/Deployment: Deploy approved changes into higher environments.
+
+Typical dbt CI/CD architecture
+
+Developer
+   |
+   v
+Create Feature Branch
+   |
+   v
+Write / Modify dbt Models
+   |
+   v
+Push Code to GitHub
+   |
+   v
+Create Pull Request
+   |
+   v
+CI Pipeline
+   |
+   +--> dbt deps
+   +--> dbt compile
+   +--> dbt build (modified models)
+   +--> Code Review
+   |
+   v
+Merge into Main Branch
+   |
+   v
+CD Pipeline
+   |
+   +--> Deploy to Development
+   +--> Deploy to QA
+   +--> Deploy to Production
+   |
+   v
+Production dbt Job
+
+Step 1: Create a feature branch 
+git checkout -b feature/customer-revenue
+
+Step 2: Develop your dbt model
+SELECT customer_id,SUM(order_amount) AS total_revenue
+FROM {{ ref('stg_orders') }} GROUP BY customer_id
+
+Step 3: Commit and push
+git add .
+git commit -m "Added customer revenue model"
+git push origin feature/customer-revenue
+
+Step 4: Create a Pull Request
+A reviewer checks:
+SQL correctness.
+Naming conventions.
+Model dependencies.
+Data tests.
+Documentation.
+Performance.
+
+Step 5: Run CI checks
+Example GitHub Actions workflow:
+.github/workflows/dbt-ci.yml
+
+name: dbt CI
+on:
+  pull_request:
+    branches:
+      - main
+
+jobs:
+  dbt-ci:
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install dbt
+        run: pip install dbt-snowflake
+
+      - name: Install dependencies
+        run: dbt deps
+
+      - name: Compile models
+        run: dbt compile
+
+      - name: Run dbt tests
+        run: dbt test
+
+This is a simplified example; production CI also needs secure warehouse credentials, profile configuration, and a suitable test database/schema
+Step 6: Deploy to production:
+After approval and merging: dbt build --target prod
+-------------------------------------------------------------------------------------------------------------
 123)dbt governance of data models??
+Data governance means establishing standards, ownership, security, quality, and accountability for data models.
+In dbt, governance can be implemented through several features.
+Important governance features
+1. Naming conventions
+2. Model ownership
+In schema.yml:
+models:
+  - name: fct_sales
+    description: Sales transaction fact table
+
+    config:
+      contract:
+        enforced: true
+
+    meta:
+      owner: finance_team
+      business_domain: finance
+
+3. Access control
+Use warehouse permissions and dbt configurations such as:
+{{ config(
+    materialized='table',
+    schema='finance'
+) }}
+SELECT * FROM {{ ref('stg_sales') }}
+The warehouse controls who can access the resulting objects.
+
+4. Data contracts
+Data contracts enforce the expected structure of a model, such as column names and data types.
+models:
+  - name: dim_customers
+    config:
+      contract:
+        enforced: true
+
+    columns:
+      - name: customer_id
+        data_type: integer
+
+      - name: customer_name
+        data_type: varchar
+		
+5. Model documentation and lineage
+Governance also involves documenting:
+What the model represents.
+Who owns it.
+Which source tables it uses.
+Which downstream reports depend on it.
+What its columns mean.
+-----------------------------------------------------------------------------------------------------------
 124)dbt testing of data models??
+dbt testing validates whether your transformed data meets expected quality requirements.There are two major categories.
+A. Generic tests (built-in tests) Four commonly used generic tests:
+Test     Purpose
+unique  Checks duplicate values
+not_null Checks NULL values
+accepted_values Checks allowed values
+relationships  Checks referential integrity
+
+models:
+  - name: dim_customers
+    columns:
+      - name: customer_id
+        data_tests:
+          - unique
+          - not_null
+
+      - name: customer_status
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ['ACTIVE', 'INACTIVE']
+				
+Relationship test:
+models:
+  - name: fct_orders
+    columns:
+      - name: customer_id
+        data_tests:
+          - relationships:
+              arguments:
+                to: ref('dim_customers')
+                field: customer_id
+				
+B. Singular tests (custom SQL tests)
+When built-in tests are insufficient, write custom SQL.
+Example: Check whether order amounts are negative.
+File: tests/assert_positive_order_amount.sql
+
+SELECT * FROM {{ ref('fct_orders') }} WHERE order_amount < 0
+A dbt data test passes when the query returns zero failing records.
+
+C. Unit tests
+Unit tests validate model SQL logic against controlled input fixtures and expected output.
+unit_tests:
+  - name: test_order_calculation
+    model: fct_orders
+
+    given:
+      - input: ref('stg_orders')
+        rows:
+          - {order_id: 1, quantity: 2, price: 100}
+
+    expect:
+      rows:
+        - {order_id: 1, total_amount: 200}
+Difference:
+Generic tests: reusable quality checks.
+Singular tests: custom SQL assertions.
+Unit tests: validate transformation logic using controlled input and expected output.
+-----------------------------------------------------------------------------------------------------------------------------
 125)dbt codumentation and how to do it, what is its use??
+dbt documentation provides information about data models, columns, sources, tests, and dependencies.
+It helps developers and business users understand:
+What a model does.
+Where the data comes from.
+What each column represents.
+Which models depend on other models.
+Whether data quality tests are configured.
+
+Step 1: Add model descriptions
+Create or update models/schema.yml.
+version: 2
+models:
+  - name: dim_customers
+    description: "Contains customer information"
+
+    columns:
+      - name: customer_id
+        description: "Unique identifier of customer"
+
+      - name: customer_name
+        description: "Full name of customer"
+
+      - name: email
+        description: "Customer email address"
+		
+Step 2: Add source documentation
+version: 2
+sources:
+  - name: raw
+    description: "Raw data from the source system"
+
+    schema: raw
+
+    tables:
+      - name: customers
+        description: "Raw customer records"
+
+      - name: orders
+        description: "Raw order transactions"
+		
+Step 3: Generate documentation - dbt docs generate
+Step 4: Open documentation - dbt docs serve
+-------------------------------------------------------------------------------------------------
 126)does dbt supports custom materialization ??? if so, what type of custom materializations we can create??
-127)give me usecases to know and practrise about +model, model+, +model+ like dependency - upsatream and downstream
+---------------------------------------------------------------------------------------------------------------------------
+127)give me usecases to know and practrise about +model, model+, +model+ like dependency - upsatream and downstream - Answered
+-----------------------------------------------------------------------------------------------------------------------------------
 128)qwhat is the difference between sql comment and jinja comment? -deferred in compilation??
+------------------------------------------------------------------------------
 129)what are two usecses of jinja??
+Jinja is a templating language used in dbt to make SQL dynamic and reusable.
+The two major use cases are:
+Dynamic SQL generation.
+Reusable SQL logic using macros.
+--------------------------------------------------------------------------------
 130)How joins can be written using jinja??and what are the typoes of joins we have??
+How to write joins using Jinja?
+{% set table1 = 'employees' %}
+{% set table2 = 'departments' %}
+
+SELECT
+    e.employee_id,
+    e.employee_name,
+    d.department_name
+FROM {{ table1 }} e
+INNER JOIN {{ table2 }} d
+    ON e.department_id = d.department_id
+
+Can we use Jinja to make joins dynamic?
+{% set join_type = 'LEFT JOIN' %}
+
+SELECT
+    e.employee_id,
+    e.employee_name,
+    d.department_name
+FROM employees e
+
+{{ join_type }} departments d
+    ON e.department_id = d.department_id
 ---------------------------------------------------------------------------------------------------------------
 131)How to automate run(models) in dbt??
 132)what are incremental models and what is the use of is_incremental() macro??
@@ -1943,6 +2223,7 @@ SELECT * FROM {{ source('raw', 'EMPLOYEES') }}
 138)jobs types -- deploy job, continuos integration job, merge job explain them and differences also?
 139)what are test and list all the prefdefined tests and other tests we can test on data??
 140)what are limitations of dbt??
+------------------------------------------------------------------------------------------------------------
 141)dbt build and compile both are same ??
 142)is dbt case sentistive or case insensitive?
     Remember this simple rule:
@@ -1950,12 +2231,8 @@ Jinja variables: Case-sensitive.
 Jinja macros: Case-sensitive.
 SQL keywords: Case-insensitive.
 SQL identifiers: Database-dependent.
-
 143)what about pre hooks and post hooks??? why dbt doesnt suggestes ddl statemements??
 144)How to set a custom schema, do we need to import a maccro into our workflow???
-145)
-
-
 -----------------------------------------------------------------------------------------------------------------
 1. var() – Reads project variables
 The var() function allows you to pass dynamic values into your dbt models.
