@@ -910,27 +910,166 @@ Snowflake Virtual Warehouse provides the compute resources.
 ----------------------------------------------------------------------------------------------------------------------------------------------
 46)how dbt runs in the background--> compiling dbt code and converting it to sql code , in the backedn it is using snowfkake api and it is sending that queires/code into that APi 
 becase of those API are running inside/with the help of  the warehouse --> explain this with clear understanding.
-47)we are writing transformatin in databricks notebook also, how it is different from dbt?? -- since dbt only works on structured data, give this detailed info.
+dbt uses Snowflake's connectivity interface (through its adapter and connector) to submit SQL statements. The Snowflake Virtual Warehouse executes those SQL statements. The API itself does not execute queries.
+Step 1: You write SQL in dbt
+Suppose you create:models/staging/stg_customers.sql
+SELECT CUSTOMER_ID,CUSTOMER_NAME,EMAIL
+FROM {{ source('raw', 'customers') }}
+WHERE IS_ACTIVE = TRUE;
+This is your dbt model.Notice that source() is a dbt Jinja function. Snowflake doesn't directly understand dbt-specific Jinja syntax.
+
+Step 2: dbt compiles your code
+When you execute:dbt run --select stg_customers
+dbt performs compilation.
+It:
+Processes Jinja expressions.
+Resolves source() and ref().
+Executes relevant macros during compilation.
+Generates SQL that Snowflake can understand.
+For example, the compiled SQL might look like:
+SELECT CUSTOMER_ID,CUSTOMER_NAME, EMAIL
+FROM RAW.CUSTOMERS
+WHERE IS_ACTIVE = TRUE;
+This is now standard SQL.
+
+Step 3: dbt communicates with SnowflakeThis is where your API question comes in.
+dbt uses the Snowflake adapter, which uses Snowflake's Python connector in a typical local or dbt Cloud Python-based execution environment.
+The flow is:
+dbt prepares the compiled SQL.
+The adapter manages the Snowflake connection.
+The connector communicates with Snowflake's services.
+Snowflake receives the SQL statement and processes the request.
+
+Step 4: Snowflake uses its Virtual Warehouse
+Now Snowflake takes over the actual SQL execution.
+Suppose your configured warehouse is:warehouse: COMPUTE_WH
+
+Snowflake uses this warehouse's compute resources to execute the query.For example:
+CREATE OR REPLACE VIEW ANALYTICS.STG_CUSTOMERS AS
+SELECT CUSTOMER_ID,CUSTOMER_NAME,EMAIL FROM RAW.CUSTOMERS WHERE IS_ACTIVE = TRUE;
+
+The warehouse processes the SELECT operation, and Snowflake creates or updates the view.
+-------------------------------------------------------------------------------------------------------------------------------------------------------------------
+47)we are writing transformatin in databricks notebook also, how it is different from dbt?? -- since dbt only works on structured data, give this detailed info.dbt primarily uses SQL models, Jinja and macros.
+dbt is primarily a SQL-centric transformation framework, whereas Databricks is a broader data and AI platform that supports SQL, Python, Scala, Spark and other workloads.
+-----------------------------------------------------------------------------------------------------------------------------------
 48)synchronous and asynchronous queries in dbt??
+1. Synchronous execution
+Synchronous means the application waits for the query to finish before proceeding to the next operation.
+Submit Query 1
+      |
+      v
+Wait for Query 1 to finish
+      |
+      v
+Submit Query 2
+      |
+      v
+Wait for Query 2 to finish
+      |
+      v
+Submit Query 3
+
+For example, suppose you have:Model A → Model B → Model C
+If Model B depends on Model A, dbt must wait for Model A to finish before running Model B.
+
+2. Asynchronous execution
+Asynchronous means a query can be submitted and execution can continue without waiting for that query to finish immediately.
+For example:
+Submit Query A
+      |
+      |------------------|
+      v                  v
+Submit Query B       Query A running
+      |                  |
+      v                  |
+Continue other work     |
+      |                  |
+      |------------------|
+             |
+       Collect results
+This is useful when multiple independent operations can run simultaneously.
+
+How does dbt handle this?
+An important distinction:dbt normally waits for individual model executions to finish, but it can execute multiple independent models concurrently using threads.
+For example:
+             stg_customers
+                   |
+                   v
+             dim_customers
+
+             stg_products
+                   |
+                   v
+             dim_products
+Both branches can execute concurrently.
+But dim_customers must wait for stg_customers.
+Likewise, dim_products must wait for stg_products.
+
+So dbt uses concurrent execution without violating dependencies.
+Concept                 Meaning
+Synchronous            Wait for an operation to complete
+Asynchronous          Allow other work to continue while an operation is running
+dbt threads           Execute independent models concurrently
+DAG dependency        Ensures upstream models finish before downstream models start
+----------------------------------------------------------------------------------------------------------------------------
 49)how dependency management is happending in dbt??
+dbt manages dependencies using ref() and source() functions and builds a DAG (Directed Acyclic Graph).
+---------------------------------------------------------------------------------------------------------------------------
 50)Does dbt does data processing ?? if yes, is it parallel processing ??
-51)what is aribyte, fivetran etc?
-52)indexing
-53)when we run a model in dbt, what is the name of the snowfkake table/view?? - the same model sql file name. explain in detailed
+No, dbt runs data transformations, but the actual data processing is performed by the underlying data platform.
+Suppose you write: a query(model file)
+When you execute this model using dbt with Snowflake:
+dbt compiles the SQL.
+dbt sends the SQL to Snowflake.
+Snowflake executes the query.
+Snowflake processes the records using its compute resources.
+The result is materialized as a table or view, depending on configuration.
+dbt coordinates the transformation, but Snowflake performs the actual SQL data processing.
+
+Is it parallel processing? - Yes, at two different levels.
+Level 1: dbt-level parallel processing.
+Suppose you have four independent models: amd If you configure: threads: 4.  dbt can execute these four independent models concurrently.
+
+Level 2: Snowflake-level parallel processing
+Now suppose one model processes 500 million records.
+Even if dbt executes only one model, Snowflake can distribute the query workload across the compute resources in its Virtual Warehouse.
+This is called Massively Parallel Processing (MPP).
+----------------------------------------------------------------------------------------------------------------------------------------
+51)what is aribyte, fivetran etc? - data ingestion/integration platforms
+52)indexing - database optimization tehnique and reduces database scan and uses perimarly b-tree index model
+53)when we run a model in dbt, what is the name of the snowfkake table/view?? - the same model sql file name.
 -------------------------------------------------------------------------------------------------------------
 54)why cant we write the data residing in gitignore to github and what stuff we can have it in gitignore??
 Answered
 -----------------------------------------------------------------------------------------------------
 55)command to run all models at once ? - dbt run
 -----------------------------------------------------------------------------------------------------------------------------------
-56)when you done materialized = 'table' in dbt-project.yml , what is the default table it is got created??
-57) when you run any model, it just compiles or it also builds them?
+56)when you done materialized = 'table' in dbt-project.yml , what is the default table it is got created??  - Answered
+------------------------------------------------------------------------------------------------------
+57) when you run any model, it just compiles or it also builds them? - Answered
+dbt run → Executes models only.
+dbt build → Executes applicable models, tests, seeds and snapshots in DAG dependency order.
+
+dbt compile
+Compile only
+Generate SQL → Stop
+
+dbt run
+Compile + Execute
+Generate SQL → Execute in Snowflake → Create/update object
+
+dbt build
+Compile + Execute + Test
+Generate SQL → Build resources → Run applicable tests
+-----------------------------------------------------------------------------------------------------
 58)what is properties.yml in models folder and what is its use ??
 59)what if already some of the tables are alreaby build and you have cretaed a new sql file and ran dbt run , now what will happen to the existing tables or views?will they
 get refreshed and its like entire full load??
 60)what is materialization and types of materialization in dbt - eg: incremental , ephemeral etc??
 61)How many ways to configure materialization type like table/view in dbt?? - you can mention dbt-projet.yml , properties.yml(models folder), config in same model.sql file etc?? or can we 
 do both?? - yes
+--------------------------------------------------------------------------------------------------------------------------------
 62)what is data model? different types of data modelling? what is LDM, PDM ect??
 63)optimization tecniques or methods in dbt ??
 64)is dbt case sensitive or case insensitive???
