@@ -552,37 +552,362 @@ A - Newly added to dbt project but not with github. this is concept of
 M - Modified
 -------------------------------------------------------------------------------------------------------------------------
 17)What is model
+-----------------------------------------------------------------------------------------
 18)Explain dbt commands like dbt run, dbt build ,dbt test, dbt packaage etc list all them and give me practical examples for it with input and output results.?
+A. Important dbt commands
+Command                       Purpose
+dbt init         Creates a new dbt project
+dbt debug       Checks project and warehouse connection
+dbt parse         Parses project files and validates project structure
+dbt deps        Installs external dbt packages
+dbt clean        Removes configured generated directories
+dbt seed        Loads CSV files into the warehouse
+dbt compile      Compiles Jinja and SQL into executable SQL
+dbt run         Executes models
+dbt test         Executes data tests
+dbt build         Builds selected resources and runs applicable tests
+dbt snapshot       Executes snapshot definitions
+dbt docs generate  Generates documentation artifacts
+dbt docs serve      Serves generated documentation locally
+dbt list             Lists project resources # dbt list --resource-type models
+dbt show             Displays a preview of a SQL query or model # dbt show --select dim_customers
+dbt retry             Retries eligible failures from a previous invocation
+-----------------------------------------------------------------------------------------
 19)Naming convention best practises for project name, folder names, sql file names etc??
-20)How dbt maintains catalog and metadata??
-21)what does target table contains , like compiled and other files??
+------------------------------------------------------------------------------------------
+20)How dbt maintains catalog and metadata?? 
+Metadata: Information about your data and dbt project. --> you can refer, dbt_project.yml, propeeties.yml/sources.yml etc
+Catalog: Information about database objects such as tables, views, columns, and data types. -- refer target folder files like manifest.json
+dbt maintains and generates metadata through project parsing, execution artifacts, warehouse metadata queries, and documentation generation.
+--------------------------------------------------------------------------------------------
+21)what does target folder contains , like compiled and other files?? - answered
+---------------------------------------------------------------------------------------------
 22)Know all commands in compile and build secction like run model, test bodel, build model and run model + upstream, downstream etc
+A. Run a single model
+dbt run --select dim_customers
+Meaning: Executes only the dim_customers model.
+
+B. Run all models - dbt run
+Executes all eligible models in the project.
+
+C. Run a model and its upstream models
+dbt run --select +dim_customers
+The + before the model name means include its upstream dependencies.
+This is useful when the upstream data needs to be refreshed before building the selected model.
+
+D. Run a model and its downstream models
+dbt run --select dim_customers+
+The + after the model name means include downstream dependents.
+
+E. Run all upstream and downstream models
+dbt run --select +dim_customers+
+This selects the model, all its upstream dependencies, and all its downstream dependents.
+
+F. Run only upstream models
+dbt run --select +dim_customers --exclude dim_customers
+
+this is similar tp test, build as well.
+---------------------------------------------------------------------------------------------------
 23)command history, lineage, compiled code etc in UI?
-24)after writing a sql file and executing it in dbt will create a table or view in snowflake warehouse and how does it do it??
-25)And default is view for above question??
+24)after writing a sql file and executing it in dbt will create a table or view in snowflake warehouse and how does it do it?? -- based on materialization you provided in config block
+25)And default is view for above question?? -- yes
 -----------------------------------------------------------------------------------------------------------------------------------------------
 26)If you change exisitng sql model file name and execute it, what happens??will it create a new view in snwoflake??
+Yes, dbt generally creates a new view/table in Snowflake with the new model name. The old object is not automatically deleted.
+Because dbt identifies a model using its model name, which by default comes from its SQL filename.
+Changing the filename changes the model's default database object name.
+Important:
+dbt creates the new object.
+dbt does not automatically drop the old object.
+You may need to manually remove the old object after checking its dependencies.
+--------------------------------------------------------------------------------------------------------------------------------------
 27)when you modify existing code in  model sql file, will it create a new view by keeping exisitng view results as it is??
+No. It updates the existing database object rather than creating another object.
+For example:Initially, customers.sql
+SELECT
+    CUSTOMER_ID,
+    CUSTOMER_NAME
+FROM RAW.CUSTOMERS;
+
+After execution, Snowflake has: ANALYTICS.CUSTOMERS (VIEW)
+
+Now you modify the SQL:
+SELECT
+    CUSTOMER_ID,
+    CUSTOMER_NAME,
+    EMAIL
+FROM RAW.CUSTOMERS;
+
+Execute:dbt run --select customers
+What happens?
+dbt recompiles the modified SQL.
+dbt updates the existing view definition.
+The view continues to have the same name.
+The old view definition is replaced by the new definition.
+
+Conceptually, Snowflake executes something similar to:
+CREATE OR REPLACE VIEW ANALYTICS.CUSTOMERS AS
+SELECT
+    CUSTOMER_ID,
+    CUSTOMER_NAME,
+    EMAIL
+FROM RAW.CUSTOMERS;
+For a view, dbt replaces the view definition. It doesn't preserve the previous query results as a separate copy.
+For a table, dbt generally rebuilds/replaces the table when using the default table materialization strategy. The old table's data is not automatically retained as a historical version.
+
+Difference between renaming and modifying
+Action                                         What happens in Snowflake?
+Rename customers.sql to dim_customers.sql     Creates a new object; old object generally remains
+Modify SQL inside customers.sql               Updates/replaces existing object
+Delete customers.sql                          Existing Snowflake object is generally not automatically dropped
+
+One important additional concept: dbt model name vs alias
+You can actually keep the SQL filename unchanged but change the Snowflake object name using alias.
+For example:
+File:models/customers.sql
+SQL:
+{{ config(
+    materialized='view',
+    alias='dim_customers'
+) }}
+
+SELECT * FROM RAW.CUSTOMERS
+Now dbt model name is:customers
+But Snowflake object name is:DIM_CUSTOMERS
+-------------------------------------------------------------------------------------------------------------------------------------------
 28)can we rename dbt_project.yml filee?? - NO
-29) can we rename models folder name to someother and if not changing that in dbt_pojrtcs.yml , yiu cannot see build option enabled.
+You should not rename this file.
+dbt_project.yml is the mandatory project configuration file that dbt looks for when identifying and configuring a dbt project.
+If you rename it to something like:my_project.yml
+dbt will not recognize it as the standard project configuration file, and normal project commands will fail to locate the project.
+------------------------------------------------------------------------------------------------------------------------
+29) can we rename models folder name to someother and if not changing that in dbt_pojetcs.yml , you cannot see build option enabled.
+You can rename the models folder, but you must update the corresponding configuration in dbt_project.yml.
+--------------------------------------------------------------------------------------------------------------------------------------
 30)yaml commands and indentation
+---------------------------------------------------------------------------------------------
 31)How to sync your project to github??
+Syncing means connecting your local dbt project to a GitHub repository and pushing your code changes to GitHub.
+-------------------------------------------------------------------------------------------------------------------------
 32)Git hub commands -- pull from main, why will we do that??
-33)Difference between dbt cloud and dbt core??
-34)what are all the warehouses we can integrate with dbt??
+To get the latest code changes made by other developers.
+To avoid working with outdated SQL models.
+To get new macros, tests, configurations, and model dependencies.
+To reduce integration conflicts when merging your work.
+To ensure your development branch is based on recent project changes.
+
+Important Git commands you should know
+Command                         Purpose
+git clone URL             Download a repository for the first time
+git status             Check modified and untracked files
+git pull origin main      Get and integrate latest main changes
+git add .              Stage all changes
+git commit -m "message"   Save changes locally
+git push origin main         Push commits to remote main
+git branch                   List local branches
+git checkout -b dev           Create and switch to a new branch
+git switch main               Switch to main branch
+git merge main              Merge main into your current branch
+git log                    View commit history
+
+Typical development workflow
+Get latest code
+git checkout main
+git pull origin main
+
+Create your own branch
+git checkout -b feature/customer_model
+
+Write dbt SQL models
+Develop and test your SQL models locally.
+
+Stage and commit changes
+git add .
+git commit -m "Added customer model"
+
+Push your feature branch
+git push -u origin feature/customer_model
+
+Create a Pull Request (PR)
+Request your team to review your code and merge it into main.
+
+Merge into main
+After approval, your changes become part of the main branch.
+------------------------------------------------------------------------------------------------------------
+33)Difference between dbt cloud and dbt core?? - Answered
+34)what are all the warehouses we can integrate with dbt?? - Answered
+--------------------------------------------------------------------------------------------------------------
 35)can we consider a model as table or a view?
-36)the dbt sql will not save in snowflake evem after we saving the file??
-    saving the file is just saving your progress locally in dbt , if you want that changes to be reflected in snowflake , then you should click on ""build run"".
+Yes! A dbt model can be considered a table or a view, depending on its materialization.
+But there is an important distinction:
+Model: A SQL file that contains the transformation logic in dbt.
+Table/View: The database object created in Snowflake when dbt executes that model.
+---------------------------------------------------------------------------------------------------------------
+36)the dbt sql will not save in snowflake even after we saving the file??
+saving the file is just saving your progress locally in dbt , if you want that changes to be reflected in snowflake , then you should click on ""dbt run"".
+Saving a SQL file and executing a dbt model are two different operations.
+Suppose you have a model: models/staging/stg_customers.sql
+SELECT
+    CUSTOMER_ID,
+    CUSTOMER_NAME
+FROM RAW.CUSTOMERS;
+
+You save the file.What happens?
+Your SQL code is saved in your local project or the connected development environment.
+dbt does not automatically execute the SQL.
+The existing Snowflake table or view remains unchanged.
+
+Now suppose you modify the SQL:
+SELECT
+    CUSTOMER_ID,
+    CUSTOMER_NAME,
+    EMAIL
+FROM RAW.CUSTOMERS;
+
+Again, you save it.
+The Snowflake object still has its previous definition until you execute the model.
+To reflect the changes in Snowflake:dbt run --select stg_customers
+Interview point: Saving a model saves the transformation logic; executing a model applies that logic to the data warehouse
+-------------------------------------------------------------------------------------------------------------------------
 37)DBT refresh entire data for every run??
+No. It depends on the materialization of the model.dbt supports different materializations, and each behaves differently.
+
+Materialization        What happens on every run?
+View                   Updates/replaces the view definition. Data is queried when the view is accessed.
+Table                Generally rebuilds the table and processes the complete result set.dbt generally rebuilds the table using the complete SELECT result.For a large dataset, this can be expensive.
+Incremental          Processes only new or changed records, depending on your incremental logic.
+                    #First execution: Loads the complete dataset.Subsequent executions: Processes records newer than the maximum timestamp in the existing target.
+					Existing records can be updated using the configured incremental strategy and unique key.Important: This example assumes reliable timestamps and appropriate handling of late-arriving 
+					 records and deletions. Incremental models are useful when working with millions or billions of records because they can reduce unnecessary processing.
+Ephemeral            No physical object is created; SQL is embedded in downstream models.
+-----------------------------------------------------------------------------------------------------------------------------------------------------------------
 38)what are threads in dbt while configuting a project ?? and what are the default no of threads that we get when we are creating a new project??
+Threads in dbt determine how many independent models or tasks dbt can execute concurrently, subject to DAG dependencies.
+Think about having five independent models:
+stg_customers
+stg_products
+stg_orders
+stg_payments
+stg_returns
+All five models have no dependencies on each other.
+If you configure:threads: 5
+dbt can execute up to five eligible nodes concurrently.
+
+But suppose your DAG looks like this:
+stg_customers       stg_orders
+       |                 |
+       v                 v
+dim_customers       fct_orders
+dim_customers cannot execute until stg_customers completes.Increasing threads does not remove dependency requirements.
+
+Where do we configure threads? - In dbt cloud while configuring project.
+In dbt core, in your profiles.yml:  in outputs section.
+
+Threads control dbt's execution concurrency. They allow independent models to run in parallel, reducing total execution time when the workload and warehouse can support it.
+-------------------------------------------------------------------------------------------------------------------------------
 39)If we are designing a data lakehouse lets say 20 tbales , copy from sql server to snowflake, how it will look like etl  end to end.first full load and later incremantal,
 consider its medallion architecture(bronze, silver and gold layers)??
+----------------------------------------------------------------------------------------------------------------------------
 40)How to sync snowflake dbt object with dbt models , once the model is renamed, cam we see both old and new data and code??
+So yes, both objects can exist in Snowflake.
+However, remember:
+The old object is not automatically managed as an active dbt model anymore.
+The new object is managed by the renamed model.
+The old object can remain in Snowflake until manually dropped or removed through an appropriate cleanup process.
+-------------------------------------------------------------------------------------------------------------------------------------
 41)How to resolve conflicts when multipe people are working on the same file?? - mostly we work on same project and not on same file , but we work on different different features
+------------------------------------------------------------------------------------------------------------
 42)can we do all the updations/transformations that we are doing it in dbt?? - yes you can.but that is how you are not writing code 
+Yes. Most SQL-based data transformations can be implemented in dbt.
+But is dbt capable of everything?
+No.
+dbt is primarily a data transformation and modeling framework.
+------------------------------------------------------------------------------------------------------------------------------
 43)If I am able to write code and updations transformarion in snowfkake itself why I need to use dbt??what are the reasons for it, what are the best practoses??
-44)Snowflake dynamic tables kills dbt models?? because, they are also doing refresh everytime, give good and convinced exalanation??
+Snowflake provides the SQL execution engine. dbt provides a structured framework for developing, managing, testing, documenting and maintaining SQL transformations.
+
+Let's compare.
+
+Scenario: Developing a data warehouse without dbt.Suppose you have 100 SQL transformations.
+You write SQL directly in Snowflake:
+CREATE OR REPLACE TABLE GOLD.FCT_SALES AS
+SELECT ...
+FROM SILVER.ORDERS;
+
+You create another transformation:
+CREATE OR REPLACE TABLE GOLD.FCT_CUSTOMERS AS
+SELECT ...
+FROM SILVER.CUSTOMERS;
+
+As the project grows, you may face challenges:
+Where is the SQL code maintained?
+How do you track code changes?
+How do you identify model dependencies?
+How do you test data quality?
+How do you reuse common SQL logic?
+How do you understand which model failed?
+How do you deploy changes across development, testing and production?
+You can solve these problems using custom processes and tools, but you would need to build and maintain much of that framework yourself.
+
+What does dbt provide?
+Feature                      SQL directly in Snowflake             dbt
+Write SQL transformations          Yes                             Yes
+Create tables and views            Yes                         Yes, through models
+Version control          Requires external Git workflow       Git integration and workflow
+Automatic lineage      Not built into ordinary SQL scripts     Yes, through model dependencies
+Data quality testing       Manual/custom SQL                  Built-in testing framework
+Reusable macros  Stored procedures/UDFs or other approaches            Jinja macros
+Documentation          Manual or separate tooling             Integrated documentation
+Dependency management     Manual orchestration                    DAG-based execution
+Incremental models        Manual SQL implementation            Built-in incremental materializations
+Development and deployment workflow  Custom implementation         Structured project workflow
+
+Five major reasons companies use dbt
+1. Version control
+2. Data lineage
+3. Data quality testing
+4. Reusability - Instead of repeatedly writing the same SQL logic, you can create reusable macros.
+5. Deployment and collaboration
+Multiple developers can work on different models, create branches, submit pull requests, and deploy approved changes.
+-------------------------------------------------------------------------------------------------------------------------------------------------
+44)Snowflake dynamic tables kills dbt models?? because, they are also doing refresh everytime, give good and convinced explanation??
+Dynamic Tables are becoming an important feature in Snowflake, but they do not make dbt obsolete. They solve a different problem, and they can also work together.
+same above points appplies here differentitation 
+The interesting part: dbt and Dynamic Tables can work together!
+You can actually define a Dynamic Table using a dbt model.
+{{
+    config(
+        materialized='dynamic_table',
+        target_lag='10 minutes',
+        snowflake_warehouse='COMPUTE_WH'
+    )
+}}
+
+SELECT
+    CUSTOMER_ID,
+    SUM(ORDER_AMOUNT) AS TOTAL_SALES
+FROM {{ ref('stg_orders') }}
+GROUP BY CUSTOMER_ID
+
+Now:
+dbt manages the SQL model.
+GitHub manages the code version.
+dbt manages testing and lineage.
+Snowflake manages the Dynamic Table refresh.
+
+One important difference: Who controls the refresh?
+There are two approaches:
+
+dbt-managed refresh: dbt triggers the Dynamic Table refresh during its execution.
+Snowflake-managed refresh: Snowflake independently manages refreshes using TARGET_LAG.
+-----------------------------------------------------------------------------------------------------------------------------------
 45)How dbt is running? is it using the same compute from the snowflake??
+dbt uses Snowflake's compute resources to execute SQL transformations, provided you are using the Snowflake adapter and connecting to a Snowflake warehouse.
+But dbt and Snowflake are two different things.
+dbt is the transformation framework.
+Snowflake is the database and compute platform.
+Snowflake Virtual Warehouse provides the compute resources.
+----------------------------------------------------------------------------------------------------------------------------------------------
 46)how dbt runs in the background--> compiling dbt code and converting it to sql code , in the backedn it is using snowfkake api and it is sending that queires/code into that APi 
 becase of those API are running inside/with the help of  the warehouse --> explain this with clear understanding.
 47)we are writing transformatin in databricks notebook also, how it is different from dbt?? -- since dbt only works on structured data, give this detailed info.
@@ -592,8 +917,12 @@ becase of those API are running inside/with the help of  the warehouse --> expla
 51)what is aribyte, fivetran etc?
 52)indexing
 53)when we run a model in dbt, what is the name of the snowfkake table/view?? - the same model sql file name. explain in detailed
-54)why cant we write the daat residing in gitignore to github and what stuff we can have it in gitignore??
-55)command to run all models at once ?
+-------------------------------------------------------------------------------------------------------------
+54)why cant we write the data residing in gitignore to github and what stuff we can have it in gitignore??
+Answered
+-----------------------------------------------------------------------------------------------------
+55)command to run all models at once ? - dbt run
+-----------------------------------------------------------------------------------------------------------------------------------
 56)when you done materialized = 'table' in dbt-project.yml , what is the default table it is got created??
 57) when you run any model, it just compiles or it also builds them?
 58)what is properties.yml in models folder and what is its use ??
