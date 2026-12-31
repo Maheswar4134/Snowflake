@@ -1427,20 +1427,96 @@ Because we need to persist the CSV records in the warehouse so that other models
 			once this done, you should dbt run so that it will delete earlier tbale and creates a new table with the new data type configs ,everything that you have made..
 -----------------------------------------------------------------------------------------------------------------------------------------------------------------------------
 91)what is the latest version of dbt and snowflake??
+As of December 31, 2026:
+dbt: dbt has moved into the 2.x generation. The dbt v2.0 series is the current generation, while dbt v1.12.8 is a recent v1 release. 
+Snowflake: Snowflake is a continuously updated cloud platform, rather than software with one fixed version that users manually install. Its recent server release series is 10.44
+------------------------------------
 92)In airflow, if you have 100 tasks, how will you get to know which task is exactly failed and its name?
+1. Airflow UI
+Open the Airflow web interface.
+Select your DAG.
+Open the relevant DAG Run.
+Navigate to Grid View.
+Failed tasks are highlighted in red.
+Click the failed task to see its details and logs.
+-----------------------------------------------------------
 93)would full refresh  refresh seed on every run, eventhough if there is no change in seed / seed configuration??
    dwh 
+Yes, if the seed is selected for execution with the full-refresh option.In dbt, seeds are CSV files stored inside the seeds directory.
+When you execute:dbt seed --full-refresh
+dbt forces the selected seeds to be fully reloaded, even if their contents have not changed.
+------------------------------------------------------------------------------------
 94)If you are pulling data to dbt, isnt that feeling like ELT logic?? Yes , it is for just small lookup tables, but in case, you are considering large data, 
 then it might be issue.
+"dbt is a transformation tool, not primarily a data ingestion tool. For large datasets, I prefer loading the data into Snowflake using dedicated ingestion tools and 
+then transforming it using dbt. Seeds are mainly suitable for small static datasets."
+-----------------------------------------------------------------
 95)Is there any alternative for instead of copying and pasting the data to seed file? - yes, using dbt core you can integrate it with IDE like VS code etc, so that
    you can upload your files into your folder.
+--------------------------------------
 96)what file formats does dbt supports, since dwh accepts only structured so, json, xml not accepted??
+bt seeds natively support CSV files, not arbitrary file formats.
+-----------------------------------------------------------------------
 97)Analyses----
    what if I just want to do some analysis on the data in dbt itself instead of creating models and seeds since they reflecte data in warehouse.
    so what is the solution?- analyses.
+This is exactly where dbt Analyses are useful.
+Analyses allow you to write SQL queries inside your dbt project without creating physical tables or views in the warehouse.
+-------------------------------------------------------------------------------------------------------
 98)what if you run dbt run command for this file?? will it create a table?
+No.
+does not execute analysis files.Why?
+Because dbt run is designed to execute models, not analyses.
+For an analysis file, you can execute:dbt compile
+-----------------------------------------------------------------------------
 99)what is materialization and types of materialization and when to use them ??
+Materialization determines how dbt persists the result of a SQL model in the data warehouse.
+types - view, table, incremental, ephemeral
+----------------------------------------------------------------------------
 100)If you want use one model in another model , can we go for materialization: ephemeral?? hpw does this works ?? and just to modularize your code
+Yes! Ephemeral materialization is particularly useful when you want to modularize and reuse SQL logic without creating unnecessary tables or views in Snowflake.
+Let's understand with a practical example.
+Scenario
+Suppose you have three models:
+customers.sql
+orders.sql
+customer_orders.sql
+You want to reuse the logic from customers.sql inside customer_orders.sql.
+
+Step 1: Create an ephemeral model.File: customers.sql
+{{ config(materialized='ephemeral') }}
+SELECT customer_id,customer_name,country FROM raw_customers
+
+Step 2: Create another model - File: orders.sql
+{{ config(materialized='view') }}
+SELECT order_id,customer_id,order_amount FROM raw_orders
+
+Step 3: Reference both models.File: customer_orders.sql
+{{ config(materialized='table') }}
+SELECT c.customer_id,c.customer_name,o.order_id, o.order_amount
+FROM {{ ref('customers') }} c
+JOIN {{ ref('orders') }} o
+ON c.customer_id = o.customer_id
+
+What happens internally?
+When dbt executes customer_orders.sql:
+It identifies the dependency on customers.
+It identifies the dependency on orders.
+It injects the SQL from the ephemeral model into the downstream query as a CTE.
+It references the orders view.
+It creates the final customer_orders table.
+
+Conceptually, the generated SQL looks like this:
+WITH __dbt__cte__customers AS (
+SELECT customer_id,customer_name,country FROM raw_customers)
+
+SELECT c.customer_id,c.customer_name,o.order_id,o.order_amount
+FROM __dbt__cte__customers c
+JOIN orders o
+ON c.customer_id = o.customer_id;
+
+Does the ephemeral model create a table in Snowflake?- No physical table or view
+The ephemeral model exists as a logical SQL component in dbt.It is incorporated into the downstream model when compiled.
 -----------------------------------------------------------------------------------------------------------------------------------------------------------------
 101)what is the difference between ephemeral model and alayses file??
 102)cant we use a cte directly instead of creating ephemeral?
@@ -1453,6 +1529,7 @@ then it might be issue.
 column dropped in source, then its failed. if there is downstream then first scenario only it fails.
 109)How testing and reconcillation can be done??
 110)how jobs are scheduled using dbt and snowflake??
+---------------------------------------------------------------------------------------------------------
 111)what is jinja templating and what is its use and significance in dbt???
 112)how variables defined in jinja and spaces can be handled???
 113)conditional logics - wehnever you open loop or condition , you need to close eg: {% endif %} for if statement, similarly {% endfor %} for for statement.
