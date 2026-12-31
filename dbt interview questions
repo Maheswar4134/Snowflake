@@ -1071,18 +1071,132 @@ get refreshed and its like entire full load??
 do both?? - yes
 --------------------------------------------------------------------------------------------------------------------------------
 62)what is data model? different types of data modelling? what is LDM, PDM ect??
+What is data modelling?
+Data modelling is the process of designing how data is structured, stored, connected and organized in a database or data warehouse.
+In simple words:Data modelling defines what tables we need, what columns they contain, how tables are related, and how data should be organized.
+Three levels of data modelling:
+
+1. CDM – Conceptual Data Model
+High-level business view. Identifies the main business entities and their relationships without focusing on technical details.
+Example:
+Customer → Places → Order
+
+Level 2
+2. LDM – Logical Data Model
+Defines entities, attributes, relationships, and keys without being tied to a specific database technology.
+Example:
+CUSTOMER
+Customer_ID (Primary Key)
+Customer_Name
+Email
+ORDERS
+Order_ID (Primary Key)
+Customer_ID (Foreign Key)
+Order_Date
+
+Level 3
+3. PDM – Physical Data Model
+Defines how the logical model is actually implemented in a specific database such as Snowflake.
+Example:
+CREATE TABLE CUSTOMER (
+    CUSTOMER_ID NUMBER(10),
+    CUSTOMER_NAME VARCHAR(100),
+    EMAIL VARCHAR(255)
+);
+
+Other important types of data modelling
+1. Relational modelling
+Data is stored in tables with relationships using primary and foreign keys.
+
+2. Dimensional modelling
+Primarily used in data warehouses and BI reporting.
+It includes:
+Fact tables: Store business measurements such as sales amount and quantity.
+Dimension tables: Store descriptive information such as customer, product and date.
+
+3. Star schema
+One central fact table connected directly to dimension tables.
+
+4. Snowflake schema
+Dimension tables are further normalized into related tables.
+
+5. Data Vault modelling
+Uses:
+Hubs: Business keys.
+Links: Relationships between business keys.
+Satellites: Descriptive and historical attributes.
+
+How does dbt fit into data modelling?
+dbt is commonly used to implement data warehouse models, particularly staging, intermediate, fact and dimension models.
+----------------------------------------------------------------------------------------------------------------------------------------------------
 63)optimization tecniques or methods in dbt ??
+Optimization in dbt means reducing execution time, warehouse compute consumption and unnecessary data processing while maintaining data quality.
+Here are the most important techniques.
+1. Use incremental materialization
+Instead of rebuilding an entire table every time, process only the necessary records.
+2. Avoid unnecessary SELECT *
+3. Use appropriate materializations
+4. Use partitioning and clustering appropriately
+In Snowflake, clustering can help certain large tables when queries repeatedly filter or join on particular columns
+example:
+{{
+    config(
+        materialized='table',
+        cluster_by=['ORDER_DATE']
+    )
+}}
+
+SELECT * FROM RAW.ORDERS;
+5. Use parallel execution through threads
+In profiles.yml: threads: 4 . Independent models can run concurrently.
+6. Use incremental strategies appropriately
+dbt supports strategies such as:
+Append
+Merge
+Delete+Insert
+Insert Overwrite (adapter-specific support)
+For Snowflake, merge is commonly used when records can be updated using a unique key.
+7. Avoid unnecessary model dependencies
+Don't create too many intermediate models without a clear purpose.
+Use a clean DAG so unnecessary transformations aren't repeatedly executed.
+8. Use table-level testing strategically
+Avoid repeatedly running expensive tests against massive tables during every small development iteration when a targeted selection or appropriate sampling strategy is sufficient.
+9. Use state-based selection
+dbt build --select state:modified+
+This can build modified models and their downstream dependencies when used with an appropriate previous manifest/state comparison.
+10. Use dbt performance analysis
+Useful commands:dbt build --select stg_orders
+dbt ls --select +fct_sales
+------------------------------------------------------------------------------------------------------
 64)is dbt case sensitive or case insensitive???
+1. Unquoted identifiers
+SELECT CUSTOMER_ID FROM CUSTOMERS;
+Snowflake normally converts unquoted identifiers to uppercase.
+So these generally refer to the same object:
+SELECT * FROM customers;
+SELECT * FROM CUSTOMERS;
+SELECT * FROM Customers;
+
+2. Quoted identifiers
+SELECT "customer_id" FROM "customers";
+Quoted identifiers preserve their case and must match the stored identifier exactly.
+---------------------------------------------------------------------------------------------------------------------------------------------------------------------
 65)If we are doing any aggregation or some sort of transformation , do we need to provide colum alias, is it mandatory and is that not required in 1-1 mapping/transformation
    of a column??
    eg:is valid SQL, but it can cause problems in dbt if the model materialization or generated SQL expects explicit column names.
    SELECT MAX(age) AS max_age,name,country FROM users GROUP BY name,country
+No, aliases are not mandatory for every column, but they are strongly recommended for calculated or derived columns.
+-------------------------------------------------------------------------------------------------------------------------------------------------------
 67)describe this command 
-   dbt run --select users_tbl_agg `--show-all-deprecations`
+   dbt run --select users_tbl_agg `--show-all-deprecations` (Displays all applicable deprecation warnings)
+   --------------------------------------------------------------------------------------------------------------
 68)why we are using properties.yml --? because, if we want to change models config/materialization , you can just change here.istead of going to all the model sql files .expalin??
 69)what is the sources in priperties.yml and what are the necessary parameters like db name, schema name ?? because, its not a good practose tp  write fully qualified anme in models
 sql file.?? - because might be prevention of hardcoding??
 70)query to read data from sources??
+SELECT *
+FROM {{ source('sales_source', 'customers') }};
+----------------------------------------------------------------------------------------------------------------------------------------------
 71)what are tags in dbt?list different tags and usage.
 72)why dont we use primary keys in datawarehouses??
 73)does snowflakes uses indexing and if not clusterng keys how it will help??
