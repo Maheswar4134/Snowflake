@@ -43,6 +43,182 @@ SET AUTO_SUSPEND = 60
 --Check warehouse details
 DESC WAREHOUSE MY_WAREHOUSE;
 
+ How do you query data before an UPDATE?
+SELECT * FROM EMPLOYEE
+BEFORE (STATEMENT => '01b12345-0000-0000-0000-000000000000');
+
+How do you check retention?
+SHOW TABLES LIKE 'EMPLOYEE';
+
+SHOW PARAMETERS LIKE 'DATA_RETENTION_TIME_IN_DAYS'
+IN TABLE MY_DB.MY_SCHEMA.EMPLOYEE;
+You can also inspect the table's properties through DESCRIBE TABLE.
+
+41. What is a lateral join?
+A lateral join allows a table expression to reference columns from preceding tables in the FROM clause.
+It is commonly used with FLATTEN.
+SELECT
+    T.ID,
+    F.VALUE
+FROM JSON_TABLE T,
+LATERAL FLATTEN(INPUT => T.JSON_DATA) F;
+
+
+47. What are the different types of streams?
+Three commonly discussed stream types:
+Standard stream.
+Append-only stream.
+Insert-only stream.
+
+Standard stream: Tracks inserts, updates, and deletes.
+Append-only stream: Tracks inserted rows, without representing updates and deletes as standard CDC changes.
+Insert-only stream: Designed for supported insert-only sources, including external-table use cases.
+
+48. What is the difference between a stream and a table?
+
+49. Does a stream store the actual data?
+A stream does not create an independent full copy of the source table. It maintains an offset and exposes changes using the source object's change-tracking information.
+
+50. What is the purpose of METADATA$ACTION?
+It identifies whether a change record represents an INSERT or DELETE operation.
+
+51. What is METADATA$ISUPDATE?
+It helps identify whether a change record is associated with an update.
+An update in a standard stream is generally represented as a DELETE and INSERT pair, with update metadata distinguishing those records.
+
+52. What happens when we query a stream?
+Simply querying a stream does not consume its offset.
+The offset advances when a transaction containing a consuming DML operation commits.
+This is an extremely important interview concept.
+
+53. How do you consume a stream?
+INSERT INTO CUSTOMER_TARGET
+SELECT
+    CUSTOMER_ID,
+    CUSTOMER_NAME
+FROM CUSTOMER_STREAM
+WHERE METADATA$ACTION = 'INSERT';
+A production implementation should handle updates, deletes, and idempotency rather than just inserts.
+
+54. What happens if a stream is not consumed for a long time?
+The stream can become stale if its offset falls outside the source object's available change-tracking retention window.
+You should monitor stream staleness and consume changes within the available retention period.
+
+55. What is the difference between a stream and a task?
+
+56. Production scenario: Source table receives INSERT, UPDATE and DELETE operations. You need to synchronize the target table.
+Solution: Create a standard stream and use MERGE.
+CREATE STREAM CUSTOMER_STREAM
+ON TABLE CUSTOMER_SOURCE;
+
+MERGE INTO CUSTOMER_TARGET T
+USING (
+    SELECT *
+    FROM CUSTOMER_STREAM
+    QUALIFY ROW_NUMBER() OVER (
+        PARTITION BY CUSTOMER_ID
+        ORDER BY UPDATED_AT DESC
+    ) = 1
+) S
+ON T.CUSTOMER_ID = S.CUSTOMER_ID
+
+WHEN MATCHED
+    AND S.METADATA$ACTION = 'DELETE'
+THEN DELETE
+
+WHEN MATCHED
+    AND S.METADATA$ACTION = 'INSERT'
+THEN UPDATE SET
+    T.CUSTOMER_NAME = S.CUSTOMER_NAME,
+    T.UPDATED_AT = S.UPDATED_AT
+
+WHEN NOT MATCHED
+    AND S.METADATA$ACTION = 'INSERT'
+THEN INSERT (
+    CUSTOMER_ID,
+    CUSTOMER_NAME,
+    UPDATED_AT
+)
+VALUES (
+    S.CUSTOMER_ID,
+    S.CUSTOMER_NAME,
+    S.UPDATED_AT
+);
+
+57. What is a Snowflake Task?
+A Task executes SQL statements or stored procedures automatically.
+It can be scheduled using:
+A time interval.
+A CRON expression.
+A dependency on another task.
+A stream-triggered condition.
+
+CREATE TASK DAILY_LOAD_TASK
+WAREHOUSE = ETL_WH
+SCHEDULE = 'USING CRON 0 2 * * * UTC'
+AS
+INSERT INTO DAILY_SUMMARY
+SELECT *
+FROM STAGING_ORDERS;
+
+60. What is a serverless task?
+A serverless task uses Snowflake-managed compute instead of a user-managed virtual warehouse.
+CREATE TASK MY_TASK
+SCHEDULE = '5 MINUTES'
+USER_TASK_MANAGED_INITIAL_WAREHOUSE_SIZE = 'XSMALL'
+AS
+CALL MY_PROCEDURE();
+
+61. What is a task graph?
+A task graph is a collection of dependent tasks.
+
+62. How do you create a child task?
+CREATE TASK CHILD_TASK
+WAREHOUSE = ETL_WH
+AFTER PARENT_TASK
+AS
+CALL PROCESS_DATA();
+
+63. What is a root task?
+The root task is the starting task in a task graph. It does not have a predecessor.
+
+64. Can multiple child tasks run in parallel?
+Yes. Independent child tasks can execute in parallel, subject to task graph dependencies and available resources.
+
+65. What happens when a task fails?
+The task run is recorded as failed.
+Dependent tasks do not proceed normally through the failed dependency.
+You can inspect execution history.
+You can retry or manually execute an appropriate recovery operation.
+You should design tasks to be idempotent.
+
+useful monitoring:
+SELECT *
+FROM TABLE(
+    INFORMATION_SCHEMA.TASK_HISTORY(
+        SCHEDULED_TIME_RANGE_START =>
+            DATEADD('DAY', -1, CURRENT_TIMESTAMP())
+    )
+);
+
+66. Difference between Tasks and Dynamic Tables.
+
+67. Production scenario: A task fails halfway through a pipeline. How do you recover?
+My approach:
+Identify the failed task using Task History.
+Inspect the error message.
+Check whether its SQL transaction committed.
+Verify whether upstream stream offsets advanced.
+Identify whether downstream tasks executed.
+Fix the root cause.
+Retry only the required processing stage.
+Reconcile source and target records.
+Verify that replay does not create duplicates.
+
+69. What is TARGET_LAG?
+Target lag specifies how fresh the Dynamic Table should be relative to its upstream data.
+Example:TARGET_LAG = '5 MINUTES'
+
 ---------------------------------------QQ:What are different types of warehouses , and what are they, define them and their usage??
 In Snowflake, a Virtual Warehouse is a compute resource used to execute SQL queries, load data, and perform data-processing operations.
 Think of it this way:
